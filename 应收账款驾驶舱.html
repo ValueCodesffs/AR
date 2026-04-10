@@ -1,0 +1,1619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>应收账款分析驾驶舱</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif; background: #0a1628; color: #e0e6f0; min-height: 100vh; }
+
+/* 顶部标题 */
+.header { background: linear-gradient(135deg, #0d2137 0%, #122a45 100%); border-bottom: 1px solid #1e4060; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 12px rgba(0,0,0,0.3); }
+.header-left { display: flex; align-items: center; gap: 12px; }
+.header-icon { width: 40px; height: 40px; background: linear-gradient(135deg, #1890ff, #36cfc9); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.header-title { font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 2px; }
+.header-subtitle { font-size: 11px; color: #7ea9c9; margin-top: 2px; }
+.header-right { display: flex; align-items: center; gap: 16px; }
+.update-time { font-size: 12px; color: #7ea9c9; }
+.upload-btn { background: linear-gradient(135deg, #1890ff, #0a6ed1); color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 6px; transition: all 0.2s; }
+.upload-btn:hover { background: linear-gradient(135deg, #40a9ff, #1890ff); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(24,144,255,0.4); }
+#fileInput { display: none; }
+
+/* 筛选栏 */
+.filter-bar { background: #0d1e30; border-bottom: 1px solid #1a3352; padding: 12px 24px; display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.filter-group { display: flex; flex-direction: column; gap: 6px; min-width: 180px; max-width: 250px; }
+.filter-label { font-size: 12px; color: #7ea9c9; white-space: nowrap; }
+.filter-select { background: #122a45; border: 1px solid #1e4060; color: #c9e0f0; padding: 5px 8px; border-radius: 5px; font-size: 12px; cursor: pointer; outline: none; min-width: 120px; }
+.filter-select:hover { border-color: #1890ff; }
+.filter-btn-reset { 
+  background: #1a3352; 
+  color: #c9e0f0; 
+  border: 1px solid #1e4060; 
+  padding: 5px 14px; 
+  border-radius: 5px; 
+  cursor: pointer; 
+  font-size: 12px; 
+  transition: all 0.2s; 
+  margin-top: 28px; 
+  align-self: flex-start;
+  white-space: nowrap;
+}
+.filter-btn-reset:hover { background: #1e4060; }
+
+/* 主体布局 */
+.main { padding: 14px 20px; }
+
+/* KPI卡片 */
+.kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 14px; }
+.kpi-card { background: linear-gradient(135deg, #0d2137 0%, #122a45 100%); border: 1px solid #1e4060; border-radius: 10px; padding: 14px 16px; position: relative; overflow: hidden; transition: transform 0.2s, box-shadow 0.2s; cursor: default; }
+.kpi-card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(24,144,255,0.15); }
+.kpi-card::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+.kpi-card.blue::before { background: linear-gradient(90deg, #1890ff, #36cfc9); }
+.kpi-card.red::before { background: linear-gradient(90deg, #ff4d4f, #ff7875); }
+.kpi-card.green::before { background: linear-gradient(90deg, #52c41a, #95de64); }
+.kpi-card.orange::before { background: linear-gradient(90deg, #fa8c16, #ffc53d); }
+.kpi-card.purple::before { background: linear-gradient(90deg, #722ed1, #b37feb); }
+.kpi-label { font-size: 12px; color: #7ea9c9; margin-bottom: 6px; }
+.kpi-value { font-size: 22px; font-weight: 700; color: #e0eeff; line-height: 1; font-variant-numeric: tabular-nums; }
+.kpi-unit { font-size: 11px; color: #7ea9c9; margin-top: 4px; }
+.kpi-sub { font-size: 11px; color: #5d8fad; margin-top: 4px; }
+.kpi-icon { position: absolute; right: 12px; top: 12px; font-size: 26px; opacity: 0.15; }
+
+/* 图表行 */
+.chart-row { display: grid; gap: 12px; margin-bottom: 12px; }
+.row-2 { grid-template-columns: 1fr 1fr; }
+.row-3 { grid-template-columns: 2fr 1fr 1fr; }
+.row-2-3 { grid-template-columns: 3fr 2fr; }
+.chart-card { background: linear-gradient(135deg, #0d2137 0%, #122a45 100%); border: 1px solid #1e4060; border-radius: 10px; padding: 14px 16px; }
+.chart-title { font-size: 13px; font-weight: 600; color: #c9e0f0; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+.chart-title::before { content: ""; display: inline-block; width: 3px; height: 13px; background: #1890ff; border-radius: 2px; flex-shrink: 0; }
+
+/* 明细表格 */
+.table-card { background: linear-gradient(135deg, #0d2137 0%, #122a45 100%); border: 1px solid #1e4060; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+.table-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.table-title { font-size: 13px; font-weight: 600; color: #c9e0f0; display: flex; align-items: center; gap: 6px; }
+.table-title::before { content: ""; display: inline-block; width: 3px; height: 13px; background: #1890ff; border-radius: 2px; }
+.table-info { font-size: 12px; color: #5d8fad; }
+.table-wrapper { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.data-table th { background: #0a1e35; color: #7ea9c9; padding: 8px 10px; text-align: left; border-bottom: 1px solid #1e4060; white-space: nowrap; position: sticky; top: 0; z-index: 1; }
+.data-table td { padding: 7px 10px; border-bottom: 1px solid #0e2338; color: #c9e0f0; white-space: nowrap; }
+.data-table tr:hover td { background: rgba(24,144,255,0.06); }
+.data-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table td.red { color: #ff7875; font-weight: 600; }
+.data-table td.green { color: #52c41a; }
+.data-table td.blue { color: #40a9ff; font-weight: 600; }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 500; }
+.badge-blue { background: rgba(24,144,255,0.15); color: #40a9ff; }
+.badge-green { background: rgba(82,196,26,0.15); color: #73d13d; }
+.badge-orange { background: rgba(250,140,22,0.15); color: #ffa940; }
+.badge-red { background: rgba(255,77,79,0.15); color: #ff7875; }
+.badge-purple { background: rgba(114,46,209,0.15); color: #b37feb; }
+.badge-gray { background: rgba(100,110,130,0.15); color: #8fa3b8; }
+.badge-cyan { background: rgba(54,207,201,0.15); color: #36cfc9; }
+
+/* 分页 */
+.pagination { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 10px; font-size: 12px; color: #7ea9c9; flex-wrap: wrap; }
+.page-btn { background: #122a45; border: 1px solid #1e4060; color: #c9e0f0; padding: 3px 9px; border-radius: 4px; cursor: pointer; transition: all 0.15s; font-size: 12px; }
+.page-btn:hover:not(:disabled) { background: #1890ff; color: #fff; border-color: #1890ff; }
+.page-btn.active { background: #1890ff; color: #fff; border-color: #1890ff; }
+.page-btn:disabled { opacity: 0.4; cursor: default; }
+.page-size-select { background: #122a45; border: 1px solid #1e4060; color: #c9e0f0; padding: 2px 6px; border-radius: 4px; font-size: 12px; cursor: pointer; outline: none; }
+.page-size-select:hover { border-color: #1890ff; }
+
+/* 导出按钮 */
+.export-btn { background: linear-gradient(135deg, #52c41a, #389e0d); color: #fff; border: none; padding: 5px 13px; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 5px; transition: all 0.2s; white-space: nowrap; }
+.export-btn:hover { background: linear-gradient(135deg, #73d13d, #52c41a); transform: translateY(-1px); box-shadow: 0 4px 10px rgba(82,196,26,0.35); }
+
+/* 合计行 */
+.data-table tr.total-row td { background: rgba(24,144,255,0.12); color: #40a9ff; font-weight: 700; border-top: 1px solid #1890ff; border-bottom: 1px solid #1e4060; }
+
+/* 上传弹窗 */
+.modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.75); z-index: 1000; align-items: center; justify-content: center; }
+.modal-overlay.show { display: flex; }
+.modal { background: #0d2137; border: 1px solid #1e4060; border-radius: 12px; padding: 24px; width: 480px; max-width: 92vw; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+.modal-title { font-size: 16px; font-weight: 600; color: #c9e0f0; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+.modal-desc { font-size: 13px; color: #7ea9c9; line-height: 1.7; margin-bottom: 14px; }
+.modal-steps { background: #0a1628; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+.modal-step { font-size: 12px; color: #7ea9c9; padding: 3px 0; }
+.modal-step span { color: #40a9ff; font-weight: 600; }
+.drop-zone { border: 2px dashed #1e4060; border-radius: 8px; padding: 28px; text-align: center; color: #5d8fad; cursor: pointer; transition: all 0.2s; margin-bottom: 14px; }
+.drop-zone:hover, .drop-zone.drag-over { border-color: #1890ff; background: rgba(24,144,255,0.05); color: #40a9ff; }
+.drop-zone-icon { font-size: 36px; margin-bottom: 8px; }
+.loading { display: none; text-align: center; padding: 20px; }
+.loading-bar { width: 100%; height: 4px; background: #1a3352; border-radius: 2px; overflow: hidden; margin: 10px 0; }
+.loading-fill { height: 100%; background: linear-gradient(90deg, #1890ff, #36cfc9); width: 30%; animation: loading-anim 1.2s ease-in-out infinite; }
+@keyframes loading-anim { 0% { margin-left: -30%; } 100% { margin-left: 100%; } }
+.modal-footer { display: flex; gap: 10px; justify-content: flex-end; }
+.modal-btn { padding: 7px 18px; border-radius: 6px; border: none; cursor: pointer; font-size: 13px; transition: all 0.2s; }
+.modal-btn-cancel { background: #1a3352; color: #c9e0f0; border: 1px solid #1e4060; }
+.modal-btn-cancel:hover { background: #1e4060; }
+
+/* 数据来源 */
+.data-source { font-size: 11px; color: #2d4a62; text-align: right; margin-top: 6px; }
+
+/* 响应式 */
+@media (max-width: 1280px) { .kpi-row { grid-template-columns: repeat(3, 1fr); } .row-3 { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 900px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } .row-2, .row-2-3, .row-3 { grid-template-columns: 1fr; } .main { padding: 10px 12px; } }
+
+/* 滚动条美化 */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #0a1628; }
+::-webkit-scrollbar-thumb { background: #1e4060; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #1890ff; }
+
+/* ===== 预计回款跟踪模块 ===== */
+.forecast-card { background: linear-gradient(135deg, #0d2137 0%, #122a45 100%); border: 1px solid #1e4060; border-radius: 10px; padding: 16px 20px; margin-bottom: 14px; }
+.forecast-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.forecast-title { font-size: 13px; font-weight: 600; color: #c9e0f0; display: flex; align-items: center; gap: 6px; }
+.forecast-title::before { content: ""; display: inline-block; width: 3px; height: 13px; background: linear-gradient(180deg,#52c41a,#95de64); border-radius: 2px; }
+.forecast-layout { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; }
+.forecast-chart-wrap { min-height: 280px; }
+.forecast-insight { display: flex; flex-direction: column; gap: 10px; }
+.forecast-kpi { background: rgba(24,144,255,0.08); border-radius: 8px; padding: 12px 14px; }
+.forecast-kpi-label { font-size: 11px; color: #7ea9c9; margin-bottom: 4px; }
+.forecast-kpi-value { font-size: 20px; font-weight: 700; color: #40a9ff; font-variant-numeric: tabular-nums; }
+.forecast-kpi-unit { font-size: 11px; color: #7ea9c9; }
+.forecast-insight-text { background: rgba(82,196,26,0.08); border-radius: 8px; padding: 12px 14px; }
+.forecast-insight-title { font-size: 12px; color: #73d13d; font-weight: 600; margin-bottom: 6px; }
+.forecast-insight-content { font-size: 12px; color: #c9e0f0; line-height: 1.6; }
+.forecast-term-summary { margin-top: auto; }
+.forecast-term-item { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(30,64,96,0.5); }
+.forecast-term-item:last-child { border-bottom: none; }
+.forecast-term-name { font-size: 12px; color: #c9e0f0; }
+.forecast-term-value { font-size: 12px; color: #40a9ff; font-weight: 600; }
+
+/* ===== 分析总结模块 ===== */
+.summary-card { background: linear-gradient(135deg, #0d2137 0%, #0f2540 100%); border: 1px solid #1e4060; border-radius: 10px; padding: 16px 20px; margin-bottom: 12px; position: relative; }
+.summary-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.summary-title { font-size: 13px; font-weight: 600; color: #c9e0f0; display: flex; align-items: center; gap: 6px; }
+.summary-title::before { content: ""; display: inline-block; width: 3px; height: 13px; background: linear-gradient(180deg,#faad14,#fa8c16); border-radius: 2px; }
+.summary-toolbar { display: flex; align-items: center; gap: 8px; }
+.summary-edit-btn { background: #1a3352; border: 1px solid #1e4060; color: #7ea9c9; padding: 4px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; transition: all 0.2s; display: flex; align-items: center; gap: 4px; }
+.summary-edit-btn:hover { background: #1890ff; color: #fff; border-color: #1890ff; }
+.summary-edit-btn.active { background: #fa8c16; color: #fff; border-color: #fa8c16; }
+.summary-fmt-bar { display: none; align-items: center; gap: 4px; flex-wrap: wrap; }
+.summary-fmt-bar.show { display: flex; }
+.fmt-btn { background: #122a45; border: 1px solid #1e4060; color: #c9e0f0; padding: 3px 8px; border-radius: 3px; cursor: pointer; font-size: 11px; transition: all 0.15s; white-space: nowrap; }
+.fmt-btn:hover { border-color: #1890ff; color: #40a9ff; }
+.fmt-sep { width: 1px; height: 18px; background: #1e4060; margin: 0 2px; }
+
+/* ===== Multi-Select 筛选器控件 ===== */
+.multi-select-wrapper {
+  position: relative;
+  min-width: 160px;
+  max-width: 220px;
+}
+.multi-select-dropdown {
+  background: #122a45;
+  border: 1px solid #1e4060;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: #c9e0f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+  user-select: none;
+}
+.multi-select-dropdown:hover {
+  border-color: #1890ff;
+}
+.multi-select-arrow {
+  color: #5d8fad;
+  font-size: 11px;
+  transition: transform 0.2s;
+}
+.multi-select-arrow.open {
+  transform: rotate(180deg);
+}
+.multi-select-placeholder {
+  color: #5d8fad;
+  font-size: 12px;
+}
+.multi-select-dropdown-content {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: #0d2137;
+  border: 1px solid #1e4060;
+  border-radius: 4px;
+  margin-top: 4px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+  z-index: 100;
+  display: none;
+  max-height: 280px;
+  overflow: hidden;
+  flex-direction: column;
+}
+.multi-select-dropdown-content.show {
+  display: flex;
+}
+.multi-select-search {
+  padding: 8px 10px;
+  border-bottom: 1px solid #1e4060;
+}
+.multi-select-search input {
+  width: 100%;
+  background: #0a1628;
+  border: 1px solid #1e4060;
+  border-radius: 3px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: #c9e0f0;
+  outline: none;
+}
+.multi-select-search input:focus {
+  border-color: #1890ff;
+}
+.multi-select-options {
+  overflow-y: auto;
+  max-height: 220px;
+  padding: 6px 0;
+}
+.multi-select-option {
+  padding: 6px 32px 6px 10px;
+  font-size: 12px;
+  color: #c9e0f0;
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.multi-select-option:hover {
+  background: rgba(24,144,255,0.1);
+}
+.multi-select-option.selected {
+  background: rgba(24,144,255,0.15);
+  color: #40a9ff;
+  font-weight: 500;
+}
+.multi-select-option.selected::before {
+  content: "✓";
+  position: absolute;
+  right: 10px;
+  color: #1890ff;
+  font-size: 12px;
+}
+.multi-select-selected-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+  max-height: 60px;
+  overflow-y: auto;
+}
+.multi-select-tag {
+  background: rgba(24,144,255,0.15);
+  color: #40a9ff;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(24,144,255,0.3);
+}
+.multi-select-tag .remove {
+  color: #ff7875;
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1;
+}
+.multi-select-tag .remove:hover {
+  color: #ff4d4f;
+}
+.summary-body { font-size: 13px; line-height: 1.9; color: #b0cce0; min-height: 60px; outline: none; border-radius: 6px; transition: background 0.2s, padding 0.2s; }
+.summary-body[contenteditable="true"] { background: rgba(24,144,255,0.04); border: 1px dashed #1890ff40; padding: 10px 12px; cursor: text; }
+.summary-body[contenteditable="true"]:focus { background: rgba(24,144,255,0.07); border-color: #1890ff80; }
+.summary-body p { margin: 0 0 6px 0; }
+.summary-body p:last-child { margin-bottom: 0; }
+/* 预置标色 class */
+.hl-red { color: #ff7875; font-weight: 600; }
+.hl-orange { color: #ffa940; font-weight: 600; }
+.hl-green { color: #73d13d; font-weight: 600; }
+.hl-blue { color: #40a9ff; font-weight: 600; }
+.hl-yellow { color: #fadb14; font-weight: 600; }
+.hl-bold { font-weight: 700; color: #e8f4ff; }
+.hl-warn { background: rgba(250,140,22,0.18); color: #ffa940; padding: 1px 5px; border-radius: 3px; font-weight: 600; }
+.hl-risk { background: rgba(255,77,79,0.18); color: #ff7875; padding: 1px 5px; border-radius: 3px; font-weight: 600; }
+.hl-good { background: rgba(82,196,26,0.18); color: #73d13d; padding: 1px 5px; border-radius: 3px; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<!-- 顶部标题 -->
+<div class="header">
+  <div class="header-left">
+    <div class="header-icon">📊</div>
+    <div>
+      <div class="header-title">应收账款分析驾驶舱</div>
+      <div class="header-subtitle">Accounts Receivable Analytics Dashboard</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="update-time">数据截止：<span id="updateTime">-</span></div>
+    <button class="upload-btn" onclick="showUploadModal()">
+      <span>📤</span> 更新数据
+    </button>
+    <input type="file" id="fileInput" accept=".xlsx,.xls" onchange="handleFileUpload(event)">
+  </div>
+</div>
+
+<!-- 筛选栏 -->
+<div class="filter-bar">
+  <div class="filter-group">
+    <span class="filter-label">归属：</span>
+    <div class="multi-select-wrapper" id="multi_belong_wrapper">
+      <div class="multi-select-dropdown" onclick="toggleMultiSelect('belong')">
+        <span class="multi-select-placeholder">选择归属...</span>
+        <span class="multi-select-arrow">▼</span>
+      </div>
+      <div class="multi-select-dropdown-content" id="multi_belong_dropdown">
+        <div class="multi-select-search">
+          <input type="text" placeholder="搜索归属..." oninput="filterMultiOptions('belong', this.value)" autocomplete="off">
+        </div>
+        <div class="multi-select-options" id="multi_belong_options"></div>
+      </div>
+    </div>
+    <div class="multi-select-selected-tags" id="multi_belong_tags"></div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">主体：</span>
+    <div class="multi-select-wrapper" id="multi_entity_wrapper">
+      <div class="multi-select-dropdown" onclick="toggleMultiSelect('entity')">
+        <span class="multi-select-placeholder">选择主体...</span>
+        <span class="multi-select-arrow">▼</span>
+      </div>
+      <div class="multi-select-dropdown-content" id="multi_entity_dropdown">
+        <div class="multi-select-search">
+          <input type="text" placeholder="搜索主体..." oninput="filterMultiOptions('entity', this.value)" autocomplete="off">
+        </div>
+        <div class="multi-select-options" id="multi_entity_options"></div>
+      </div>
+    </div>
+    <div class="multi-select-selected-tags" id="multi_entity_tags"></div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">业务线：</span>
+    <div class="multi-select-wrapper" id="multi_bizline_wrapper">
+      <div class="multi-select-dropdown" onclick="toggleMultiSelect('bizline')">
+        <span class="multi-select-placeholder">选择业务线...</span>
+        <span class="multi-select-arrow">▼</span>
+      </div>
+      <div class="multi-select-dropdown-content" id="multi_bizline_dropdown">
+        <div class="multi-select-search">
+          <input type="text" placeholder="搜索业务线..." oninput="filterMultiOptions('bizline', this.value)" autocomplete="off">
+        </div>
+        <div class="multi-select-options" id="multi_bizline_options"></div>
+      </div>
+      <div class="multi-select-selected-tags" id="multi_bizline_tags"></div>
+    </div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">渠道：</span>
+    <div class="multi-select-wrapper" id="multi_channel_wrapper">
+      <div class="multi-select-dropdown" onclick="toggleMultiSelect('channel')">
+        <span class="multi-select-placeholder">选择渠道...</span>
+        <span class="multi-select-arrow">▼</span>
+      </div>
+      <div class="multi-select-dropdown-content" id="multi_channel_dropdown">
+        <div class="multi-select-search">
+          <input type="text" placeholder="搜索渠道..." oninput="filterMultiOptions('channel', this.value)" autocomplete="off">
+        </div>
+        <div class="multi-select-options" id="multi_channel_options"></div>
+      </div>
+      <div class="multi-select-selected-tags" id="multi_channel_tags"></div>
+    </div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">收入性质：</span>
+    <div class="multi-select-wrapper" id="multi_type_wrapper">
+      <div class="multi-select-dropdown" onclick="toggleMultiSelect('type')">
+        <span class="multi-select-placeholder">选择收入性质...</span>
+        <span class="multi-select-arrow">▼</span>
+      </div>
+      <div class="multi-select-dropdown-content" id="multi_type_dropdown">
+        <div class="multi-select-search">
+          <input type="text" placeholder="搜索收入性质..." oninput="filterMultiOptions('type', this.value)" autocomplete="off">
+        </div>
+        <div class="multi-select-options" id="multi_type_options"></div>
+      </div>
+      <div class="multi-select-selected-tags" id="multi_type_tags"></div>
+    </div>
+  </div>
+  <div class="filter-group">
+    <span class="filter-label">月份：</span>
+    <select class="filter-select" id="f_month" onchange="applyFilter()"><option value="">全部</option></select>
+  </div>
+  <button class="filter-btn-reset" onclick="resetFilter()">🔄 重置</button>
+</div>
+
+<!-- 主体内容 -->
+<div class="main">
+
+  <!-- KPI行 -->
+  <div class="kpi-row">
+    <div class="kpi-card blue">
+      <div class="kpi-icon">💰</div>
+      <div class="kpi-label">应收款合计</div>
+      <div class="kpi-value" id="kpi_total">-</div>
+      <div class="kpi-unit">万元</div>
+      <div class="kpi-sub" id="kpi_total_cnt">共 - 条记录</div>
+    </div>
+    <div class="kpi-card red">
+      <div class="kpi-icon">📋</div>
+      <div class="kpi-label">剩余未开票</div>
+      <div class="kpi-value" id="kpi_uninvoiced">-</div>
+      <div class="kpi-unit">万元</div>
+      <div class="kpi-sub" id="kpi_uninvoiced_pct">占应收款 -%</div>
+    </div>
+    <div class="kpi-card orange">
+      <div class="kpi-icon">🧾</div>
+      <div class="kpi-label">已开票未收款</div>
+      <div class="kpi-value" id="kpi_invoiced_unpaid">-</div>
+      <div class="kpi-unit">万元</div>
+      <div class="kpi-sub" id="kpi_invoiced_pct">占应收款 -%</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-icon">✅</div>
+      <div class="kpi-label">已收款（人民币）</div>
+      <div class="kpi-value" id="kpi_paid">-</div>
+      <div class="kpi-unit">万元</div>
+      <div class="kpi-sub" id="kpi_paid_pct">回款率 -%</div>
+    </div>
+    <div class="kpi-card purple">
+      <div class="kpi-icon">👥</div>
+      <div class="kpi-label">客户 / 主体数</div>
+      <div class="kpi-value" id="kpi_cust">-</div>
+      <div class="kpi-unit">家客户</div>
+      <div class="kpi-sub" id="kpi_entity_cnt">涉及主体 - 家</div>
+    </div>
+  </div>
+
+  <!-- ===== 预计回款跟踪模块 ===== -->
+  <div class="forecast-card">
+    <div class="forecast-header">
+      <div class="forecast-title">📊 应收账款预计回款跟踪</div>
+    </div>
+    <div class="forecast-layout">
+      <div class="forecast-chart-wrap">
+        <div id="chart_forecast" style="height:280px"></div>
+      </div>
+      <div class="forecast-chart-wrap">
+        <div class="chart-title" style="margin-bottom:8px;">客户账期结构分析</div>
+        <div id="chart_payment_term" style="height:260px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 分析总结模块 ===== -->
+  <div class="summary-card">
+    <div class="summary-header">
+      <div class="summary-title">📝 应收账款分析总结</div>
+      <div class="summary-toolbar">
+        <div class="summary-fmt-bar" id="summaryFmtBar">
+          <button class="fmt-btn" onclick="fmtSummary('red')" title="风险红">🔴 风险</button>
+          <button class="fmt-btn" onclick="fmtSummary('orange')" title="警示橙">🟠 警示</button>
+          <button class="fmt-btn" onclick="fmtSummary('green')" title="良好绿">🟢 良好</button>
+          <button class="fmt-btn" onclick="fmtSummary('blue')" title="蓝色">🔵 蓝色</button>
+          <button class="fmt-btn" onclick="fmtSummary('yellow')" title="黄色">🟡 黄色</button>
+          <button class="fmt-btn" onclick="fmtSummary('bold')" title="加粗白"><b>B</b> 加粗</button>
+          <div class="fmt-sep"></div>
+          <button class="fmt-btn" onclick="fmtSummary('warn')" title="警示标签">⚠ 警示标签</button>
+          <button class="fmt-btn" onclick="fmtSummary('risk')" title="风险标签">🚨 风险标签</button>
+          <button class="fmt-btn" onclick="fmtSummary('good')" title="良好标签">✅ 良好标签</button>
+          <div class="fmt-sep"></div>
+          <button class="fmt-btn" onclick="clearSummaryFmt()" title="清除格式">✕ 清除格式</button>
+          <button class="fmt-btn" onclick="autoGenSummary()" title="自动生成摘要" style="color:#fadb14;border-color:#6b5900">✨ 自动生成</button>
+        </div>
+        <button class="summary-edit-btn" id="summaryEditBtn" onclick="toggleSummaryEdit()">✏️ 编辑</button>
+      </div>
+    </div>
+    <div class="summary-body" id="summaryBody" contenteditable="false">
+      <p>正在加载数据，请稍候…</p>
+    </div>
+  </div>
+
+  <!-- 图表行1：月度趋势 + 归属分布 -->
+  <div class="chart-row row-2-3">
+    <div class="chart-card">
+      <div class="chart-title">月度应收账款趋势分析</div>
+      <div id="chart_monthly" style="height:260px"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">归属结构（集团 vs 合作）</div>
+      <div id="chart_belong" style="height:260px"></div>
+    </div>
+  </div>
+
+  <!-- 图表行2：Top客户 + 业务线 -->
+  <div class="chart-row row-2">
+    <div class="chart-card">
+      <div class="chart-title">Top 15 客户应收账款</div>
+      <div id="chart_customer" style="height:290px"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">业务线应收分布</div>
+      <div id="chart_bizline" style="height:290px"></div>
+    </div>
+  </div>
+
+  <!-- 图表行3：主体排名 + 收入性质&渠道 -->
+  <div class="chart-row row-2">
+    <div class="chart-card">
+      <div class="chart-title">各主体应收账款排名</div>
+      <div id="chart_entity" style="height:290px"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">收入性质 & 渠道</div>
+      <div id="chart_type" style="height:290px"></div>
+    </div>
+  </div>
+
+  <!-- 图表行4：Top15剩余未开票 + Top15已开票未回款 -->
+  <div class="chart-row row-2">
+    <div class="chart-card">
+      <div class="chart-title">Top 15 客户剩余未开票</div>
+      <div id="chart_uninvoiced" style="height:310px"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Top 15 客户已开票未回款</div>
+      <div id="chart_unpaid" style="height:310px"></div>
+    </div>
+  </div>
+
+  <!-- 明细表格 -->
+  <div class="table-card">
+    <div class="table-header">
+      <div class="table-title">应收账款明细列表</div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div class="table-info" id="tableInfo">共 - 条</div>
+        <button class="export-btn" onclick="exportToXlsx()">⬇ 导出 xlsx</button>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>业务日期</th>
+            <th>主体</th>
+            <th>归属</th>
+            <th>客户</th>
+            <th>业务线</th>
+            <th>渠道</th>
+            <th>收入性质</th>
+            <th style="text-align:right">暂估金额</th>
+            <th>开票时间</th>
+            <th style="text-align:right">开票金额</th>
+            <th style="text-align:right">剩余未开票</th>
+            <th>收款时间</th>
+            <th style="text-align:right">收款(人民币)</th>
+            <th style="text-align:right">已开票未收款</th>
+            <th style="text-align:right">应收款合计</th>
+            <th>账期</th>
+            <th>资金来源</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div class="pagination" id="pagination"></div>
+    <div class="data-source" id="dataSource">数据来源：应收账款底表.xlsx（内嵌数据）</div>
+  </div>
+
+</div>
+
+<!-- 上传弹窗 -->
+<div class="modal-overlay" id="uploadModal">
+  <div class="modal">
+    <div class="modal-title">📤 更新应收账款数据</div>
+    <div class="modal-desc">上传最新的「应收账款底表.xlsx」后，系统将自动解析两个工作表并刷新所有图表。</div>
+    <div class="modal-steps">
+      <div class="modal-step">📄 <span>工作表1「应收底表」：</span>应收账款明细，需包含：业务日期、主体、客户、业务线、应收款合计 等列</div>
+      <div class="modal-step" style="margin-top:4px">📄 <span>工作表2「客户账期」：</span>客户与账期的对应关系，需包含：客户、账期 两列</div>
+      <div class="modal-step" style="margin-top:4px;color:#ffa940">⚠️ 请确保列名与原始格式保持一致</div>
+    </div>
+    <div class="drop-zone" id="dropZone"
+         onclick="document.getElementById('fileInput').click()"
+         ondragover="handleDragOver(event)"
+         ondragleave="handleDragLeave(event)"
+         ondrop="handleDrop(event)">
+      <div class="drop-zone-icon">📁</div>
+      <div style="font-size:13px;">点击选择 或 拖拽文件到此处</div>
+      <div style="font-size:11px;color:#3d5a73;margin-top:4px;">支持 .xlsx / .xls 格式</div>
+    </div>
+    <div class="loading" id="uploadLoading">
+      <div style="color:#7ea9c9;font-size:13px;margin-bottom:6px;">⏳ 正在解析 Excel 数据，请稍候...</div>
+      <div class="loading-bar"><div class="loading-fill"></div></div>
+    </div>
+    <div class="modal-footer">
+      <button class="modal-btn modal-btn-cancel" onclick="hideUploadModal()">取消</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ======== 内嵌原始数据 ========
+const EMBEDDED_DATA1 = [{"业务日期":"2025-01-01","主体":"湫漻","归属":"合作公司","客户":"Apple Inc","业务线":"国内iaap-游戏","暂估金额":55.44,"开票时间":null,"开票金额":null,"剩余未开票":55.44,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":55.44,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-02-01","主体":"愔嫕","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":71.84,"开票时间":"2026-04-01","开票金额":92.44,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":92.44,"应收款合计":92.44,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-03-01","主体":"湫漻","归属":"合作公司","客户":"Apple Inc","业务线":"国内iaap-游戏","暂估金额":55.44,"开票时间":null,"开票金额":null,"剩余未开票":55.44,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":55.44,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-05-01","主体":"湫漻","归属":"合作公司","客户":"Apple Inc","业务线":"国内iaap-游戏","暂估金额":10.08,"开票时间":null,"开票金额":null,"剩余未开票":10.08,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":10.08,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-05-01","主体":"国数","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaa-游戏","暂估金额":0.96,"开票时间":null,"开票金额":null,"剩余未开票":0.96,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.96,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-06-01","主体":"湫漻","归属":"合作公司","客户":"Apple Inc","业务线":"国内iaap-游戏","暂估金额":82.32,"开票时间":null,"开票金额":null,"剩余未开票":82.32,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":82.32,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-06-01","主体":"国数","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaa-游戏","暂估金额":0.97,"开票时间":null,"开票金额":null,"剩余未开票":0.97,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.97,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-07-01","主体":"二象","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":59.4,"开票时间":null,"开票金额":null,"剩余未开票":59.4,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":59.4,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-07-01","主体":"国数","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaa-游戏","暂估金额":2.09,"开票时间":null,"开票金额":null,"剩余未开票":2.09,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2.09,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-07-01","主体":"唯变","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":44.18,"开票时间":null,"开票金额":null,"剩余未开票":44.18,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":44.18,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-08-01","主体":"方舟","归属":"合作公司","客户":"VK","业务线":"海外iaa","暂估金额":3062.35,"开票时间":null,"开票金额":null,"剩余未开票":3062.35,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3062.35,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-08-01","主体":"二象","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":46.56,"开票时间":null,"开票金额":null,"剩余未开票":46.56,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":46.56,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-08-01","主体":"二象","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":23.76,"开票时间":null,"开票金额":null,"剩余未开票":23.76,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":23.76,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-08-01","主体":"金刚","归属":"合作公司","客户":"bigo","业务线":"海外iaa","暂估金额":77185.97,"开票时间":null,"开票金额":null,"剩余未开票":77185.97,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行+pp","已开票未收款":0.0,"应收款合计":77185.97,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"金刚","归属":"合作公司","客户":"bigo","业务线":"海外iaa","暂估金额":107988.72,"开票时间":null,"开票金额":null,"剩余未开票":107988.72,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行+pp","已开票未收款":0.0,"应收款合计":107988.72,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"动能","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":35771.98,"开票时间":null,"开票金额":null,"剩余未开票":35771.98,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":35771.98,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"飞鸟","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":89679.18,"开票时间":null,"开票金额":null,"剩余未开票":89679.18,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":89679.18,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"金刚","归属":"合作公司","客户":"topon adx-hafo","业务线":"海外iaa","暂估金额":15658.3,"开票时间":"2025-12-01","开票金额":19958.64,"剩余未开票":0.0,"收款时间":"2025-12-01","收款-人民币":15543.34,"收款-外币":2196.66,"资金来源":"银行","已开票未收款":4415.3,"应收款合计":4415.3,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"方舟","归属":"合作公司","客户":"VK","业务线":"海外iaa","暂估金额":2532.94,"开票时间":null,"开票金额":null,"剩余未开票":2532.94,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2532.94,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"漫城","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":57.53,"开票时间":null,"开票金额":null,"剩余未开票":57.53,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":57.53,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":86.2,"开票时间":null,"开票金额":null,"剩余未开票":86.2,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":86.2,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"雪道","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":35.22,"开票时间":null,"开票金额":null,"剩余未开票":35.22,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":35.22,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"源流","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":51.67,"开票时间":null,"开票金额":null,"剩余未开票":51.67,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":51.67,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"二象","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":38.01,"开票时间":null,"开票金额":null,"剩余未开票":38.01,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":38.01,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-09-01","主体":"二象","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":35.64,"开票时间":null,"开票金额":null,"剩余未开票":35.64,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":35.64,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-09-01","主体":"国数","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaa-游戏","暂估金额":2.0,"开票时间":null,"开票金额":null,"剩余未开票":2.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2.0,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-09-01","主体":"唯变","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":14.25,"开票时间":null,"开票金额":null,"剩余未开票":14.25,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":14.25,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-10-01","主体":"动能","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":28520.07,"开票时间":null,"开票金额":null,"剩余未开票":28520.07,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":28520.07,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"二象","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":40.38,"开票时间":null,"开票金额":null,"剩余未开票":40.38,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":40.38,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-10-01","主体":"二象","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":83.16,"开票时间":null,"开票金额":null,"剩余未开票":83.16,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":83.16,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-10-01","主体":"方舟","归属":"合作公司","客户":"VK","业务线":"海外iaa","暂估金额":563.82,"开票时间":null,"开票金额":null,"剩余未开票":563.82,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":563.82,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"飞鸟","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":125461.02,"开票时间":null,"开票金额":null,"剩余未开票":125461.02,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":125461.02,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"国数","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaa-游戏","暂估金额":7.04,"开票时间":null,"开票金额":null,"剩余未开票":7.04,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":7.04,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"湫漻","归属":"合作公司","客户":"Apple Inc","业务线":"国内iaap-游戏","暂估金额":10.08,"开票时间":null,"开票金额":null,"剩余未开票":10.08,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":10.08,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-10-01","主体":"湫漻","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":88.36,"开票时间":null,"开票金额":null,"剩余未开票":88.36,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":88.36,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"漫城","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":44.97,"开票时间":null,"开票金额":null,"剩余未开票":44.97,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":44.97,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":94.53,"开票时间":null,"开票金额":null,"剩余未开票":94.53,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":94.53,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-游戏","暂估金额":8.64,"开票时间":null,"开票金额":null,"剩余未开票":8.64,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":8.64,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"神兽","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":425.89,"开票时间":null,"开票金额":null,"剩余未开票":425.89,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":425.89,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-10-01","主体":"唯变","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":42.76,"开票时间":null,"开票金额":null,"剩余未开票":42.76,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":42.76,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-10-01","主体":"雪道","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":30.36,"开票时间":null,"开票金额":null,"剩余未开票":30.36,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":30.36,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"愔嫕","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":6.87,"开票时间":null,"开票金额":null,"剩余未开票":6.87,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":6.87,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"愔嫕","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":25.96,"开票时间":null,"开票金额":null,"剩余未开票":25.96,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":25.96,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"源流","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":40.72,"开票时间":null,"开票金额":null,"剩余未开票":40.72,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":40.72,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"动能","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":34920.6,"开票时间":null,"开票金额":null,"剩余未开票":34920.6,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":34920.6,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"二象","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":44.19,"开票时间":null,"开票金额":null,"剩余未开票":44.19,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":44.19,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-11-01","主体":"二象","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":95.04,"开票时间":null,"开票金额":null,"剩余未开票":95.04,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":95.04,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-11-01","主体":"飞鸟","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":161403.97,"开票时间":null,"开票金额":null,"剩余未开票":161403.97,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":161403.97,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"国数","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaa-游戏","暂估金额":0.37,"开票时间":null,"开票金额":null,"剩余未开票":0.37,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.37,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"湫漻","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":102.05,"开票时间":null,"开票金额":null,"剩余未开票":102.05,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":102.05,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-10-01","主体":"金刚","归属":"合作公司","客户":"Apple Inc","业务线":"海外iaap-工具","暂估金额":694538.07,"开票时间":null,"开票金额":null,"剩余未开票":694538.07,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"pp","已开票未收款":0.0,"应收款合计":694538.07,"渠道":"第三方-应用","收入性质":"计费"},{"业务日期":"2025-11-01","主体":"金刚","归属":"合作公司","客户":"inmobi","业务线":"海外iaa","暂估金额":2112.37,"开票时间":null,"开票金额":null,"剩余未开票":2112.37,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":2112.37,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"金刚","归属":"合作公司","客户":"Xiaomi Technologies Singapore Pte. Ltd.","业务线":"海外iaa","暂估金额":11929.97,"开票时间":null,"开票金额":null,"剩余未开票":11929.97,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"pp","已开票未收款":0.0,"应收款合计":11929.97,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"漫城","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":17.14,"开票时间":null,"开票金额":null,"剩余未开票":17.14,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":17.14,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":49.43,"开票时间":null,"开票金额":null,"剩余未开票":49.43,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":49.43,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"神兽","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":232.09,"开票时间":null,"开票金额":null,"剩余未开票":232.09,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":232.09,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-11-01","主体":"唯变","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":119.7,"开票时间":null,"开票金额":null,"剩余未开票":119.7,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":119.7,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-11-01","主体":"雪道","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":26.8,"开票时间":null,"开票金额":null,"剩余未开票":26.8,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":26.8,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"愔嫕","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":3.34,"开票时间":null,"开票金额":null,"剩余未开票":3.34,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3.34,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"愔嫕","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":13.2,"开票时间":null,"开票金额":null,"剩余未开票":13.2,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":13.2,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-11-01","主体":"源流","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":16.52,"开票时间":null,"开票金额":null,"剩余未开票":16.52,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":16.52,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"动能","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":26473.42,"开票时间":null,"开票金额":null,"剩余未开票":26473.42,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":26473.42,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"动能","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaap-游戏","暂估金额":85.75,"开票时间":null,"开票金额":null,"剩余未开票":85.75,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":85.75,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-12-01","主体":"动能","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":37.6,"开票时间":null,"开票金额":null,"剩余未开票":37.6,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":37.6,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"动能hk","归属":"集团公司","客户":"meta（fb）","业务线":"海外iaa","暂估金额":161944.62,"开票时间":null,"开票金额":null,"剩余未开票":161944.62,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":161944.62,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"动能hk","归属":"集团公司","客户":"Xiaomi Technologies Singapore Pte. Ltd.","业务线":"海外iaa","暂估金额":4844.68,"开票时间":null,"开票金额":null,"剩余未开票":4844.68,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":4844.68,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"二象","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":49.41,"开票时间":null,"开票金额":null,"剩余未开票":49.41,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":49.41,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-12-01","主体":"二象","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":83.16,"开票时间":null,"开票金额":null,"剩余未开票":83.16,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":83.16,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-12-01","主体":"飞鸟","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":133736.71,"开票时间":null,"开票金额":null,"剩余未开票":133736.71,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":133736.71,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"湫漻","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":103.59,"开票时间":null,"开票金额":null,"剩余未开票":103.59,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":103.59,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"金刚","归属":"合作公司","客户":"inmobi","业务线":"海外iaa","暂估金额":1772.33,"开票时间":null,"开票金额":null,"剩余未开票":1772.33,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1772.33,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"金刚","归属":"合作公司","客户":"Xiaomi Technologies Singapore Pte. Ltd.","业务线":"海外iaa","暂估金额":121860.08,"开票时间":null,"开票金额":null,"剩余未开票":121860.08,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":121860.08,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"漫城","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":3.41,"开票时间":null,"开票金额":null,"剩余未开票":3.41,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3.41,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":32.65,"开票时间":null,"开票金额":null,"剩余未开票":32.65,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":32.65,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-游戏","暂估金额":1.36,"开票时间":null,"开票金额":null,"剩余未开票":1.36,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1.36,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"神兽","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":281.02,"开票时间":null,"开票金额":null,"剩余未开票":281.02,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":281.02,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-12-01","主体":"唯变","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":133.95,"开票时间":null,"开票金额":null,"剩余未开票":133.95,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":133.95,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-12-01","主体":"雪道","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":11.23,"开票时间":null,"开票金额":null,"剩余未开票":11.23,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":11.23,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"愔嫕","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":24481.48,"开票时间":null,"开票金额":null,"剩余未开票":24481.48,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":24481.48,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"愔嫕","归属":"合作公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":5.7,"开票时间":null,"开票金额":null,"剩余未开票":5.7,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":5.7,"渠道":"第三方-游戏","收入性质":"计费"},{"业务日期":"2025-12-01","主体":"愔嫕","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":14.56,"开票时间":null,"开票金额":null,"剩余未开票":14.56,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":14.56,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2025-12-01","主体":"源流","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":5.34,"开票时间":null,"开票金额":null,"剩余未开票":5.34,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":5.34,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"动能","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":8010.61,"开票时间":null,"开票金额":null,"剩余未开票":8010.61,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":8010.61,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"动能","归属":"集团公司","客户":"北京创智汇聚科技股份有限公司","业务线":"国内iaa-游戏","暂估金额":2472.79,"开票时间":"2026-02-01","开票金额":2472.79,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":2472.79,"应收款合计":2472.79,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"动能","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-游戏","暂估金额":1229.44,"开票时间":null,"开票金额":null,"剩余未开票":1229.44,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1229.44,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"动能","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"国内iaa-游戏","暂估金额":9.37,"开票时间":null,"开票金额":null,"剩余未开票":9.37,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":9.37,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"动能","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaa-游戏","暂估金额":23.82,"开票时间":null,"开票金额":null,"剩余未开票":23.82,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":23.82,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"动能","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":44.43,"开票时间":null,"开票金额":null,"剩余未开票":44.43,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":44.43,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"动能","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaap-游戏","暂估金额":109.27,"开票时间":null,"开票金额":null,"剩余未开票":109.27,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":109.27,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-01-01","主体":"动能","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"国内iaap-游戏","暂估金额":33912.37,"开票时间":null,"开票金额":null,"剩余未开票":33912.37,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":33912.37,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"动能hk","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":30435.93,"开票时间":null,"开票金额":null,"剩余未开票":30435.93,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":30435.93,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"动能hk","归属":"集团公司","客户":"meta（fb）","业务线":"海外iaa","暂估金额":172718.15,"开票时间":null,"开票金额":null,"剩余未开票":172718.15,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":172718.15,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"二象","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":96.45,"开票时间":null,"开票金额":null,"剩余未开票":96.45,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":96.45,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-01-01","主体":"方舟","归属":"合作公司","客户":"fyber","业务线":"海外iaa","暂估金额":48159.25,"开票时间":null,"开票金额":null,"剩余未开票":48159.25,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":48159.25,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"方舟","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":7596.48,"开票时间":null,"开票金额":null,"剩余未开票":7596.48,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":7596.48,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"飞鸟","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":69982.68,"开票时间":null,"开票金额":null,"剩余未开票":69982.68,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":69982.68,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"湫漻","归属":"合作公司","客户":"广东欢太科技有限公司","业务线":"国内iaa-游戏","暂估金额":81.07,"开票时间":null,"开票金额":null,"剩余未开票":81.07,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":81.07,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"湫漻","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":41862.84,"开票时间":"2026-03-01","开票金额":40888.71,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":40888.71,"应收款合计":40888.71,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"金刚","归属":"合作公司","客户":"inmobi","业务线":"海外iaa","暂估金额":3833.43,"开票时间":null,"开票金额":null,"剩余未开票":3833.43,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3833.43,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"金刚","归属":"合作公司","客户":"meta（fb）","业务线":"海外iaa","暂估金额":18677.63,"开票时间":null,"开票金额":null,"剩余未开票":18677.63,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":18677.63,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"金刚","归属":"合作公司","客户":"meta（fb）","业务线":"海外iaa","暂估金额":33816.01,"开票时间":null,"开票金额":null,"剩余未开票":33816.01,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":33816.01,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"金刚","归属":"合作公司","客户":"mintegral","业务线":"海外iaa","暂估金额":7070.49,"开票时间":"2026-03-01","开票金额":7070.49,"剩余未开票":0.0,"收款时间":"2026-03-01","收款-人民币":0.0,"收款-外币":0.0,"资金来源":null,"已开票未收款":7070.49,"应收款合计":7070.49,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"金刚","归属":"合作公司","客户":"moloco","业务线":"海外iaa","暂估金额":304568.96,"开票时间":null,"开票金额":null,"剩余未开票":304568.96,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":304568.96,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"金刚","归属":"合作公司","客户":"topon adx-hafo","业务线":"海外iaa","暂估金额":9493.44,"开票时间":null,"开票金额":null,"剩余未开票":9493.44,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":9493.44,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"金刚","归属":"合作公司","客户":"Xiaomi Technologies Singapore Pte. Ltd.","业务线":"海外iaa","暂估金额":832.3,"开票时间":null,"开票金额":null,"剩余未开票":832.3,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":832.3,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"漫城","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":7.02,"开票时间":null,"开票金额":null,"剩余未开票":7.02,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":7.02,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"漫城","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"国内iaa-游戏","暂估金额":0.2,"开票时间":null,"开票金额":null,"剩余未开票":0.2,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.2,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":24.87,"开票时间":null,"开票金额":null,"剩余未开票":24.87,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":24.87,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-游戏","暂估金额":0.78,"开票时间":null,"开票金额":null,"剩余未开票":0.78,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.78,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"神兽","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":137.22,"开票时间":null,"开票金额":null,"剩余未开票":137.22,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":137.22,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-01-01","主体":"唯变","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"国内iaa-游戏","暂估金额":42.65,"开票时间":null,"开票金额":null,"剩余未开票":42.65,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":42.65,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"雪道","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":5.06,"开票时间":null,"开票金额":null,"剩余未开票":5.06,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":5.06,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"雪道","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"国内iaa-游戏","暂估金额":13.49,"开票时间":null,"开票金额":null,"剩余未开票":13.49,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":13.49,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"愔嫕","归属":"合作公司","客户":"Apple Inc","业务线":"国内iaap-游戏","暂估金额":47777.61,"开票时间":null,"开票金额":null,"剩余未开票":47777.61,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":47777.61,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-01-01","主体":"愔嫕","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":15391.17,"开票时间":null,"开票金额":null,"剩余未开票":15391.17,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":15391.17,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"愔嫕","归属":"合作公司","客户":"Xiaomi Technologies Singapore Pte. Ltd.","业务线":"海外iaa","暂估金额":825.33,"开票时间":null,"开票金额":null,"剩余未开票":825.33,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":825.33,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"愔嫕","归属":"合作公司","客户":"广东欢太科技有限公司","业务线":"国内iaa-游戏","暂估金额":5.22,"开票时间":null,"开票金额":null,"剩余未开票":5.22,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":5.22,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"愔嫕","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":10.67,"开票时间":null,"开票金额":null,"剩余未开票":10.67,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":10.67,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"源流","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-工具","暂估金额":4.1,"开票时间":null,"开票金额":null,"剩余未开票":4.1,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":4.1,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"源码","归属":"集团公司","客户":"北京慕远科技有限公司","业务线":"国内iaap-游戏","暂估金额":3276.3,"开票时间":"2026-03-01","开票金额":3995.16,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":3995.16,"应收款合计":3995.16,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-01-01","主体":"源码","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaa-游戏","暂估金额":31719.12,"开票时间":null,"开票金额":null,"剩余未开票":31719.12,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":31719.12,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"二象","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":408930.57,"开票时间":null,"开票金额":null,"剩余未开票":408930.57,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":408930.57,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"佳翮","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":643319.16,"开票时间":null,"开票金额":null,"剩余未开票":643319.16,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":643319.16,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"乐悠","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":889111.92,"开票时间":null,"开票金额":null,"剩余未开票":889111.92,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":889111.92,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"漫城","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":25498.31,"开票时间":null,"开票金额":null,"剩余未开票":25498.31,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":25498.31,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"全支付","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":212185.78,"开票时间":null,"开票金额":null,"剩余未开票":212185.78,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":212185.78,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"善锋","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":67975.69,"开票时间":null,"开票金额":null,"剩余未开票":67975.69,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":67975.69,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"神兽","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":281882.48,"开票时间":null,"开票金额":null,"剩余未开票":281882.48,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":281882.48,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"统掌","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":9652.87,"开票时间":null,"开票金额":null,"剩余未开票":9652.87,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":9652.87,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"悠闲","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":506403.52,"开票时间":null,"开票金额":null,"剩余未开票":506403.52,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":506403.52,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"悠游","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":668148.65,"开票时间":null,"开票金额":null,"剩余未开票":668148.65,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":668148.65,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"跃迁","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":247729.6,"开票时间":null,"开票金额":null,"剩余未开票":247729.6,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":247729.6,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-01-01","主体":"沄晗","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":416507.57,"开票时间":null,"开票金额":null,"剩余未开票":416507.57,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":416507.57,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"动能","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":2139.59,"开票时间":null,"开票金额":null,"剩余未开票":2139.59,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2139.59,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"动能","归属":"集团公司","客户":"meta（fb）","业务线":"海外iaa","暂估金额":5580.42,"开票时间":null,"开票金额":null,"剩余未开票":5580.42,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":5580.42,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"动能","归属":"集团公司","客户":"北京创智汇聚科技股份有限公司","业务线":"国内iaa-游戏","暂估金额":3577.13,"开票时间":"2026-03-01","开票金额":3577.13,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":3577.13,"应收款合计":3577.13,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"动能","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"国内iaa-游戏","暂估金额":941.54,"开票时间":null,"开票金额":null,"剩余未开票":941.54,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":941.54,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"动能","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaap-游戏","暂估金额":415.03,"开票时间":null,"开票金额":null,"剩余未开票":415.03,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":415.03,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"唯变","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":null,"开票时间":"2026-03-01","开票金额":73.47,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":73.47,"应收款合计":73.47,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"动能","归属":"集团公司","客户":"深圳市腾讯计算机系统有限公司","业务线":"国内iaap-游戏","暂估金额":4985187.0,"开票时间":null,"开票金额":null,"剩余未开票":4985187.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":4985187.0,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"动能","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"国内iaap-游戏","暂估金额":68290.65,"开票时间":null,"开票金额":null,"剩余未开票":68290.65,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":68290.65,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"动能hk","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":23897.01,"开票时间":null,"开票金额":null,"剩余未开票":23897.01,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":23897.01,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"动能hk","归属":"集团公司","客户":"meta（fb）","业务线":"海外iaa","暂估金额":177077.99,"开票时间":null,"开票金额":null,"剩余未开票":177077.99,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":177077.99,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"二象","归属":"集团公司","客户":"Apple Inc","业务线":"国内iaap-游戏","暂估金额":114835.56,"开票时间":null,"开票金额":null,"剩余未开票":114835.56,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":114835.56,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"二象","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":1040727.79,"开票时间":"2026-03-01","开票金额":781335.67,"剩余未开票":259392.12,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":781335.67,"应收款合计":1040727.79,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"二象","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaap-游戏","暂估金额":2615.13,"开票时间":"2026-03-01","开票金额":3152.67,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":3152.67,"应收款合计":3152.67,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"二象","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":259742.93,"开票时间":null,"开票金额":null,"剩余未开票":259742.93,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":259742.93,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"二象","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":1436021.06,"开票时间":null,"开票金额":null,"剩余未开票":1436021.06,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1436021.06,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"二象","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":400529.69,"开票时间":"2026-04-01","开票金额":388178.58,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":388178.58,"应收款合计":388178.58,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"方舟","归属":"合作公司","客户":"fyber","业务线":"海外iaa","暂估金额":156532.76,"开票时间":null,"开票金额":null,"剩余未开票":156532.76,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":156532.76,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"方舟","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":2689.06,"开票时间":null,"开票金额":null,"剩余未开票":2689.06,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2689.06,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"飞鸟","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":30777.17,"开票时间":null,"开票金额":null,"剩余未开票":30777.17,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":30777.17,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"飞鸟","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"国内iaap-游戏","暂估金额":84944.77,"开票时间":"2026-03-01","开票金额":88897.57,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":88897.57,"应收款合计":88897.57,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"飞鸟","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":54354.76,"开票时间":"2026-03-01","开票金额":55054.02,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":55054.02,"应收款合计":55054.02,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"飞鸟","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaap-游戏","暂估金额":661178.75,"开票时间":"2026-03-01","开票金额":661590.57,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":661590.57,"应收款合计":661590.57,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"飞鸟","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":991.33,"开票时间":null,"开票金额":null,"剩余未开票":991.33,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":991.33,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"飞鸟","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaap-游戏","暂估金额":39991.35,"开票时间":"2026-03-01","开票金额":38769.59,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":38769.59,"应收款合计":38769.59,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"飞鸟","归属":"集团公司","客户":"深圳市腾讯计算机系统有限公司","业务线":"国内iaap-游戏","暂估金额":311277.0,"开票时间":null,"开票金额":null,"剩余未开票":311277.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":311277.0,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"国数","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":912.95,"开票时间":null,"开票金额":null,"剩余未开票":912.95,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":912.95,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"国数","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":8606.08,"开票时间":null,"开票金额":null,"剩余未开票":8606.08,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":8606.08,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"国数","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":null,"开票时间":"2026-03-01","开票金额":1156.06,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1156.06,"应收款合计":1156.06,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"佳翮","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":1086972.61,"开票时间":"2026-03-01","开票金额":1086972.61,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1086972.61,"应收款合计":1086972.61,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"佳翮","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":480107.16,"开票时间":null,"开票金额":null,"剩余未开票":480107.16,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":480107.16,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"佳翮","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":555395.57,"开票时间":null,"开票金额":null,"剩余未开票":555395.57,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":555395.57,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"佳翮","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":584348.14,"开票时间":null,"开票金额":null,"剩余未开票":584348.14,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":584348.14,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"佳翮","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":256785.7,"开票时间":"2026-04-01","开票金额":248538.17,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":248538.17,"应收款合计":248538.17,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"湫漻","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":49334.24,"开票时间":null,"开票金额":null,"剩余未开票":49334.24,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":49334.24,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"湫漻","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":1548249.54,"开票时间":"2026-03-01","开票金额":1548249.54,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1548249.54,"应收款合计":1548249.54,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"湫漻","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":467267.48,"开票时间":"2026-04-01","开票金额":449506.8,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":449506.8,"应收款合计":449506.8,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"bidmachine","业务线":"海外iaa","暂估金额":112183.64,"开票时间":null,"开票金额":null,"剩余未开票":112183.64,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":"银行","已开票未收款":0.0,"应收款合计":112183.64,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"bigo","业务线":"海外iaa","暂估金额":310778.8,"开票时间":null,"开票金额":null,"剩余未开票":310778.8,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":310778.8,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"fyber","业务线":"海外iaa","暂估金额":252858.18,"开票时间":null,"开票金额":null,"剩余未开票":252858.18,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":252858.18,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":91963.24,"开票时间":null,"开票金额":null,"剩余未开票":91963.24,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":91963.24,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"inmobi","业务线":"海外iaa","暂估金额":6943.19,"开票时间":null,"开票金额":null,"剩余未开票":6943.19,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":6943.19,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"JOYO TECHNOLOGY PTE.LTD","业务线":"海外iaa","暂估金额":198277.02,"开票时间":null,"开票金额":null,"剩余未开票":198277.02,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":198277.02,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"meta（fb）","业务线":"海外iaa","暂估金额":304963.81,"开票时间":null,"开票金额":null,"剩余未开票":304963.81,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":304963.81,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"mintegral","业务线":"海外iaa","暂估金额":565131.16,"开票时间":null,"开票金额":null,"剩余未开票":565131.16,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":565131.16,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"mintegral","业务线":"海外iaa","暂估金额":12292.64,"开票时间":null,"开票金额":null,"剩余未开票":12292.64,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":12292.64,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"moloco","业务线":"海外iaa","暂估金额":203513.61,"开票时间":null,"开票金额":null,"剩余未开票":203513.61,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":203513.61,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"topon adx-hafo","业务线":"海外iaa","暂估金额":5992.86,"开票时间":null,"开票金额":null,"剩余未开票":5992.86,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":5992.86,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"unity","业务线":"海外iaa","暂估金额":145577.62,"开票时间":null,"开票金额":null,"剩余未开票":145577.62,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":145577.62,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"unity","业务线":"海外iaa","暂估金额":45788.39,"开票时间":null,"开票金额":null,"剩余未开票":45788.39,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":45788.39,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"金刚","归属":"合作公司","客户":"vungle","业务线":"海外iaa","暂估金额":704462.39,"开票时间":null,"开票金额":null,"剩余未开票":704462.39,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":704462.39,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"乐悠","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":1472549.3,"开票时间":"2026-03-01","开票金额":1472549.3,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1472549.3,"应收款合计":1472549.3,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"乐悠","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":774595.75,"开票时间":null,"开票金额":null,"剩余未开票":774595.75,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":774595.75,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"乐悠","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":771027.76,"开票时间":null,"开票金额":null,"剩余未开票":771027.76,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":771027.76,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"乐悠","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":331261.19,"开票时间":null,"开票金额":null,"剩余未开票":331261.19,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":331261.19,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"漫城","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":60034.34,"开票时间":"2026-03-01","开票金额":38832.78,"剩余未开票":21201.56,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":38832.78,"应收款合计":60034.34,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"漫城","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":26631.92,"开票时间":null,"开票金额":null,"剩余未开票":26631.92,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":26631.92,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"全支付","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":522070.13,"开票时间":"2026-03-01","开票金额":370116.45,"剩余未开票":151953.68,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":370116.45,"应收款合计":522070.13,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"全支付","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":78877.16,"开票时间":null,"开票金额":null,"剩余未开票":78877.16,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":78877.16,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"全支付","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":166173.78,"开票时间":"2026-04-01","开票金额":166182.64,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":166182.64,"应收款合计":166182.64,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"善锋","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":93497.09,"开票时间":"2026-03-01","开票金额":66964.07,"剩余未开票":26533.02,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":66964.07,"应收款合计":93497.09,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"善锋","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":23698.5,"开票时间":null,"开票金额":null,"剩余未开票":23698.5,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":23698.5,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"神兽","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":374131.21,"开票时间":"2026-03-01","开票金额":374131.21,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":374131.21,"应收款合计":374131.21,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"神兽","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":124812.73,"开票时间":null,"开票金额":null,"剩余未开票":124812.73,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":124812.73,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"神兽","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":104000.9,"开票时间":null,"开票金额":null,"剩余未开票":104000.9,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":104000.9,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"神兽","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":1083018.97,"开票时间":null,"开票金额":null,"剩余未开票":1083018.97,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1083018.97,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"神兽","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":366694.29,"开票时间":"2026-04-01","开票金额":361858.65,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":361858.65,"应收款合计":361858.65,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"统掌","归属":"集团公司","客户":"北京抖音科技有限公司","业务线":"国内iaap-游戏","暂估金额":165791.7,"开票时间":"2026-03-01","开票金额":175948.78,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":175948.78,"应收款合计":175948.78,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"统掌","归属":"集团公司","客户":"成都巨量引擎信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":183252.01,"开票时间":"2026-03-01","开票金额":209807.48,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":209807.48,"应收款合计":209807.48,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"统掌","归属":"集团公司","客户":"成都聚沙成塔科技有限公司","业务线":"国内iaap-游戏","暂估金额":386668.8,"开票时间":"2026-03-01","开票金额":380399.29,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":380399.29,"应收款合计":380399.29,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"统掌","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":20973.77,"开票时间":"2026-03-01","开票金额":16032.43,"剩余未开票":4941.34,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":16032.43,"应收款合计":20973.77,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"统掌","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":4784.04,"开票时间":null,"开票金额":null,"剩余未开票":4784.04,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":4784.04,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"统掌","归属":"集团公司","客户":"深圳市腾讯计算机系统有限公司","业务线":"国内iaap-游戏","暂估金额":7322195.0,"开票时间":null,"开票金额":null,"剩余未开票":7322195.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":7322195.0,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"雪道","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":701.49,"开票时间":"2026-03-01","开票金额":700.6,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":700.6,"应收款合计":700.6,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"愔嫕","归属":"合作公司","客户":"air smart advertising solutions fz","业务线":"海外iaa","暂估金额":370112.95,"开票时间":"2026-03-01","开票金额":370112.25,"剩余未开票":0.7,"收款时间":"2026-03-01","收款-人民币":370112.25,"收款-外币":53456.62,"资金来源":"银行","已开票未收款":0.0,"应收款合计":0.7,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"愔嫕","归属":"合作公司","客户":"Apple Inc","业务线":"国内iaap-游戏","暂估金额":35445.62,"开票时间":null,"开票金额":null,"剩余未开票":35445.62,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":35445.62,"渠道":"内购-游戏","收入性质":"计费"},{"业务日期":"2026-02-01","主体":"愔嫕","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa","暂估金额":8780.99,"开票时间":null,"开票金额":null,"剩余未开票":8780.99,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":8780.99,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"悠闲","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":762484.43,"开票时间":"2026-03-01","开票金额":563750.69,"剩余未开票":198733.74,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":563750.69,"应收款合计":762484.43,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"悠闲","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":191585.58,"开票时间":null,"开票金额":null,"剩余未开票":191585.58,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":191585.58,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"悠闲","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":977055.6,"开票时间":null,"开票金额":null,"剩余未开票":977055.6,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":977055.6,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"悠闲","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":506352.72,"开票时间":"2026-04-01","开票金额":496294.18,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":496294.18,"应收款合计":496294.18,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"悠游","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":1168910.28,"开票时间":"2026-03-01","开票金额":838394.23,"剩余未开票":330516.05,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":838394.23,"应收款合计":1168910.28,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"悠游","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":306238.42,"开票时间":null,"开票金额":null,"剩余未开票":306238.42,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":306238.42,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"悠游","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":191684.8,"开票时间":null,"开票金额":null,"剩余未开票":191684.8,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":191684.8,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"悠游","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":217948.0,"开票时间":"2026-04-01","开票金额":217368.33,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":217368.33,"应收款合计":217368.33,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"源流","归属":"集团公司","客户":"北京维渡科技有限公司","业务线":"国内iaa-游戏","暂估金额":2084956.49,"开票时间":null,"开票金额":null,"剩余未开票":2084956.49,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2084956.49,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"源流","归属":"集团公司","客户":"成都睿晟天和传媒科技有限公司","业务线":"国内iaa-游戏","暂估金额":697025.7,"开票时间":null,"开票金额":null,"剩余未开票":697025.7,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":697025.7,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"源流","归属":"集团公司","客户":"深圳本未传媒有限公司","业务线":"国内iaa-游戏","暂估金额":421391.76,"开票时间":null,"开票金额":null,"剩余未开票":421391.76,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":421391.76,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"源码","归属":"集团公司","客户":"北京慕远科技有限公司","业务线":"国内iaa-游戏","暂估金额":null,"开票时间":"2026-03-01","开票金额":1578.41,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1578.41,"应收款合计":1578.41,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"源码","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":272.15,"开票时间":"2026-03-01","开票金额":271.93,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":271.93,"应收款合计":271.93,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"跃迁","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":364785.87,"开票时间":"2026-03-01","开票金额":364785.87,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":364785.87,"应收款合计":364785.87,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"跃迁","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":149027.68,"开票时间":null,"开票金额":null,"剩余未开票":149027.68,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":149027.68,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"跃迁","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":213125.19,"开票时间":null,"开票金额":null,"剩余未开票":213125.19,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":213125.19,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"跃迁","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":76376.12,"开票时间":null,"开票金额":null,"剩余未开票":76376.12,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":76376.12,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"沄晗","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"国内iaa-游戏","暂估金额":1642227.85,"开票时间":"2026-04-01","开票金额":1644809.26,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1644809.26,"应收款合计":1644809.26,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"沄晗","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":1030512.41,"开票时间":"2026-04-01","开票金额":1030512.41,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1030512.41,"应收款合计":1030512.41,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"沄晗","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":469444.23,"开票时间":null,"开票金额":null,"剩余未开票":469444.23,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":469444.23,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"沄晗","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":561184.9,"开票时间":null,"开票金额":null,"剩余未开票":561184.9,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":561184.9,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"沄晗","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":526679.56,"开票时间":"2026-04-01","开票金额":526922.75,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":526922.75,"应收款合计":526922.75,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"沄晗","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"国内iaa-游戏","暂估金额":579024.02,"开票时间":null,"开票金额":null,"剩余未开票":579024.02,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":579024.02,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"沄晗","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":403236.54,"开票时间":null,"开票金额":null,"剩余未开票":403236.54,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":403236.54,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-02-01","主体":"窄门","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"国内iaa-游戏","暂估金额":450745.68,"开票时间":"2026-04-01","开票金额":435695.01,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":435695.01,"应收款合计":435695.01,"渠道":"广告-游戏","收入性质":"广告"},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa-24","暂估金额":937.75,"开票时间":null,"开票金额":null,"剩余未开票":937.75,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":937.75,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"北京创智汇聚科技股份有限公司","业务线":"游戏iaa","暂估金额":1409.88,"开票时间":null,"开票金额":null,"剩余未开票":1409.88,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1409.88,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"北京创智汇聚科技股份有限公司","业务线":"游戏iaap","暂估金额":38.66,"开票时间":null,"开票金额":null,"剩余未开票":38.66,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":38.66,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"游戏iaa","暂估金额":728.59,"开票时间":null,"开票金额":null,"剩余未开票":728.59,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":728.59,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"游戏iaap","暂估金额":316.06,"开票时间":null,"开票金额":null,"剩余未开票":316.06,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":316.06,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":10.54,"开票时间":null,"开票金额":null,"剩余未开票":10.54,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":10.54,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":16.83,"开票时间":null,"开票金额":null,"剩余未开票":16.83,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":16.83,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":34667.61,"开票时间":null,"开票金额":null,"剩余未开票":34667.61,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":34667.61,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":99.47,"开票时间":null,"开票金额":null,"剩余未开票":99.47,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":99.47,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"厦门今日头条信息技术有限公司","业务线":"游戏iaa","暂估金额":424.25,"开票时间":null,"开票金额":null,"剩余未开票":424.25,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":424.25,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"厦门今日头条信息技术有限公司","业务线":"游戏iaap","暂估金额":766.0,"开票时间":null,"开票金额":null,"剩余未开票":766.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":766.0,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"深圳市腾讯计算机系统有限公司","业务线":"游戏iaap","暂估金额":4816818.0,"开票时间":null,"开票金额":null,"剩余未开票":4816818.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":4816818.0,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":47.73,"开票时间":null,"开票金额":null,"剩余未开票":47.73,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":47.73,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"游戏iaa","暂估金额":213028.03,"开票时间":null,"开票金额":null,"剩余未开票":213028.03,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":213028.03,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"游戏iaap","暂估金额":787610.56,"开票时间":null,"开票金额":null,"剩余未开票":787610.56,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":787610.56,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能hk","归属":"集团公司","客户":"air smart advertising solutions fz","业务线":"海外工具iap","暂估金额":11.73,"开票时间":null,"开票金额":null,"剩余未开票":11.73,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":11.73,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能hk","归属":"集团公司","客户":"air smart advertising solutions fz","业务线":"海外iaa-25","暂估金额":285110.11,"开票时间":null,"开票金额":null,"剩余未开票":285110.11,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":285110.11,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能hk","归属":"集团公司","客户":"Apple Inc","业务线":"海外游戏iaap","暂估金额":110806.22,"开票时间":null,"开票金额":null,"剩余未开票":110806.22,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":110806.22,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能hk","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa-25","暂估金额":17924.62,"开票时间":null,"开票金额":null,"剩余未开票":17924.62,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":17924.62,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"动能hk","归属":"集团公司","客户":"meta（fb）","业务线":"海外iaa-25","暂估金额":20913.33,"开票时间":null,"开票金额":null,"剩余未开票":20913.33,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":20913.33,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"Apple Inc","业务线":"游戏iaap","暂估金额":130799.76,"开票时间":null,"开票金额":null,"剩余未开票":130799.76,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":130799.76,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"游戏iaap","暂估金额":142.51,"开票时间":null,"开票金额":null,"剩余未开票":142.51,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":142.51,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":504998.3,"开票时间":"2026-04-01","开票金额":504612.81,"剩余未开票":385.49,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":504612.81,"应收款合计":504998.3,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":37.05,"开票时间":null,"开票金额":null,"剩余未开票":37.05,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":37.05,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaap","暂估金额":1.58,"开票时间":null,"开票金额":null,"剩余未开票":1.58,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1.58,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":338300.47,"开票时间":null,"开票金额":null,"剩余未开票":338300.47,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":338300.47,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":16.16,"开票时间":null,"开票金额":null,"剩余未开票":16.16,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":16.16,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaap","暂估金额":36.05,"开票时间":null,"开票金额":null,"剩余未开票":36.05,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":36.05,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":508398.36,"开票时间":null,"开票金额":null,"剩余未开票":508398.36,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":508398.36,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":1011.36,"开票时间":null,"开票金额":null,"剩余未开票":1011.36,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1011.36,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaa","暂估金额":2132732.53,"开票时间":null,"开票金额":null,"剩余未开票":2132732.53,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2132732.53,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaap","暂估金额":437.76,"开票时间":null,"开票金额":null,"剩余未开票":437.76,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":437.76,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":674088.56,"开票时间":"2026-04-01","开票金额":687381.08,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":687381.08,"应收款合计":687381.08,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaap","暂估金额":113.49,"开票时间":null,"开票金额":null,"剩余未开票":113.49,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":113.49,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"二象","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":192846.39,"开票时间":null,"开票金额":null,"剩余未开票":192846.39,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":192846.39,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"方舟","归属":"合作公司","客户":"applovin","业务线":"海外游戏iaap","暂估金额":232670.02,"开票时间":null,"开票金额":null,"剩余未开票":232670.02,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":232670.02,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"方舟","归属":"合作公司","客户":"applovin","业务线":"海外iaa-25","暂估金额":1060761.22,"开票时间":null,"开票金额":null,"剩余未开票":1060761.22,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1060761.22,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"方舟","归属":"合作公司","客户":"fyber","业务线":"海外工具iap","暂估金额":3.73,"开票时间":null,"开票金额":null,"剩余未开票":3.73,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3.73,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"方舟","归属":"合作公司","客户":"fyber","业务线":"海外iaa-25","暂估金额":227890.87,"开票时间":null,"开票金额":null,"剩余未开票":227890.87,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":227890.87,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"方舟","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa-25","暂估金额":3677.24,"开票时间":null,"开票金额":null,"剩余未开票":3677.24,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3677.24,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"方舟","归属":"合作公司","客户":"mintegral","业务线":"海外iaa-25","暂估金额":3616503.92,"开票时间":null,"开票金额":null,"剩余未开票":3616503.92,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3616503.92,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa-24","暂估金额":16388.08,"开票时间":null,"开票金额":null,"剩余未开票":16388.08,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":16388.08,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"游戏iaap","暂估金额":72253.52,"开票时间":null,"开票金额":null,"剩余未开票":72253.52,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":72253.52,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":975690.34,"开票时间":"2026-04-01","开票金额":976479.83,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":976479.83,"应收款合计":976479.83,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaap","暂估金额":29735.88,"开票时间":"2026-04-01","开票金额":29735.88,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":29735.88,"应收款合计":29735.88,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaap","暂估金额":469516.31,"开票时间":null,"开票金额":null,"剩余未开票":469516.31,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":469516.31,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":687.95,"开票时间":null,"开票金额":null,"剩余未开票":687.95,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":687.95,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaap","暂估金额":116210.75,"开票时间":null,"开票金额":null,"剩余未开票":116210.75,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":116210.75,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaap","暂估金额":641398.15,"开票时间":null,"开票金额":null,"剩余未开票":641398.15,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":641398.15,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":10055.74,"开票时间":null,"开票金额":null,"剩余未开票":10055.74,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":10055.74,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaap","暂估金额":45042.86,"开票时间":null,"开票金额":null,"剩余未开票":45042.86,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":45042.86,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaap","暂估金额":604643.55,"开票时间":null,"开票金额":null,"剩余未开票":604643.55,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":604643.55,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"厦门今日头条信息技术有限公司","业务线":"游戏iaa","暂估金额":15050.38,"开票时间":null,"开票金额":null,"剩余未开票":15050.38,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":15050.38,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"厦门今日头条信息技术有限公司","业务线":"游戏iaap","暂估金额":27362.47,"开票时间":null,"开票金额":null,"剩余未开票":27362.47,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":27362.47,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"厦门今日头条信息技术有限公司","业务线":"海外游戏iaap","暂估金额":1689.19,"开票时间":null,"开票金额":null,"剩余未开票":1689.19,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1689.19,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaap","暂估金额":1701.45,"开票时间":null,"开票金额":null,"剩余未开票":1701.45,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1701.45,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaap","暂估金额":46169.27,"开票时间":null,"开票金额":null,"剩余未开票":46169.27,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":46169.27,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"深圳市腾讯计算机系统有限公司","业务线":"游戏iaap","暂估金额":518832.0,"开票时间":null,"开票金额":null,"剩余未开票":518832.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":518832.0,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":64.48,"开票时间":null,"开票金额":null,"剩余未开票":64.48,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":64.48,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaap","暂估金额":2310.8,"开票时间":"2026-04-01","开票金额":2400.43,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":2400.43,"应收款合计":2400.43,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"飞鸟","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"游戏iaap","暂估金额":145376.77,"开票时间":null,"开票金额":null,"剩余未开票":145376.77,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":145376.77,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"国数","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa-25","暂估金额":889.87,"开票时间":null,"开票金额":null,"剩余未开票":889.87,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":889.87,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"国数","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa-24","暂估金额":5336.84,"开票时间":null,"开票金额":null,"剩余未开票":5336.84,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":5336.84,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"佳翮","归属":"合作公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":1105135.81,"开票时间":"2026-04-01","开票金额":1105091.44,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1105091.44,"应收款合计":1105091.44,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"佳翮","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":93114.35,"开票时间":null,"开票金额":null,"剩余未开票":93114.35,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":93114.35,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"佳翮","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":1611709.5,"开票时间":null,"开票金额":null,"剩余未开票":1611709.5,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1611709.5,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"佳翮","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaa","暂估金额":508702.35,"开票时间":null,"开票金额":null,"剩余未开票":508702.35,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":508702.35,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"佳翮","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":503377.98,"开票时间":"2026-04-01","开票金额":513962.65,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":513962.65,"应收款合计":513962.65,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"佳翮","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":146418.8,"开票时间":null,"开票金额":null,"剩余未开票":146418.8,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":146418.8,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"湫漻","归属":"合作公司","客户":"air smart advertising solutions fz","业务线":"海外iaa-25","暂估金额":174487.68,"开票时间":null,"开票金额":null,"剩余未开票":174487.68,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":174487.68,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"湫漻","归属":"合作公司","客户":"广东欢太科技有限公司","业务线":"游戏iaap","暂估金额":44.34,"开票时间":null,"开票金额":null,"剩余未开票":44.34,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":44.34,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"湫漻","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":52321.05,"开票时间":null,"开票金额":null,"剩余未开票":52321.05,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":52321.05,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"湫漻","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaa","暂估金额":98764.94,"开票时间":null,"开票金额":null,"剩余未开票":98764.94,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":98764.94,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"湫漻","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaap","暂估金额":58.3,"开票时间":null,"开票金额":null,"剩余未开票":58.3,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":58.3,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"湫漻","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":1119431.95,"开票时间":"2026-04-01","开票金额":1135703.89,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1135703.89,"应收款合计":1135703.89,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"湫漻","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":306345.61,"开票时间":null,"开票金额":null,"剩余未开票":306345.61,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":306345.61,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"air smart advertising solutions fz","业务线":"海外iaa-25","暂估金额":220303.43,"开票时间":null,"开票金额":null,"剩余未开票":220303.43,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":220303.43,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"Apple Inc","业务线":"工具iap","暂估金额":15324.06,"开票时间":null,"开票金额":null,"剩余未开票":15324.06,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":15324.06,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"Apple Inc","业务线":"海外工具iap","暂估金额":436928.25,"开票时间":null,"开票金额":null,"剩余未开票":436928.25,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":436928.25,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"applovin","业务线":"海外工具iap","暂估金额":4.0,"开票时间":null,"开票金额":null,"剩余未开票":4.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":4.0,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"applovin","业务线":"海外iaa-25","暂估金额":271608.06,"开票时间":null,"开票金额":null,"剩余未开票":271608.06,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":271608.06,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"bidmachine","业务线":"海外iaa-25","暂估金额":215763.51,"开票时间":null,"开票金额":null,"剩余未开票":215763.51,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":215763.51,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"bigo","业务线":"海外工具iap","暂估金额":0.21,"开票时间":null,"开票金额":null,"剩余未开票":0.21,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.21,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"bigo","业务线":"海外iaa-25","暂估金额":215264.39,"开票时间":null,"开票金额":null,"剩余未开票":215264.39,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":215264.39,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"fyber","业务线":"海外iaa-25","暂估金额":450944.67,"开票时间":null,"开票金额":null,"剩余未开票":450944.67,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":450944.67,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"google asia pacific","业务线":"海外游戏iaap","暂估金额":31935.39,"开票时间":null,"开票金额":null,"剩余未开票":31935.39,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":31935.39,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"集团公司","客户":"meta（fb）","业务线":"海外iaa-25","暂估金额":338644.93,"开票时间":null,"开票金额":null,"剩余未开票":338644.93,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":338644.93,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"google asia pacific","业务线":"海外iaa-25","暂估金额":3580836.3,"开票时间":null,"开票金额":null,"剩余未开票":3580836.3,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3580836.3,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"GOOGLE PAYMENT CORP.","业务线":"海外游戏iaap","暂估金额":763520.11,"开票时间":null,"开票金额":null,"剩余未开票":763520.11,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":763520.11,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa-24","暂估金额":49239.37,"开票时间":null,"开票金额":null,"剩余未开票":49239.37,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":49239.37,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"inmobi","业务线":"海外iaa-25","暂估金额":1903.57,"开票时间":null,"开票金额":null,"剩余未开票":1903.57,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1903.57,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"JOYO TECHNOLOGY PTE.LTD","业务线":"海外iaa-25","暂估金额":295903.55,"开票时间":null,"开票金额":null,"剩余未开票":295903.55,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":295903.55,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"mintegral","业务线":"海外游戏iaap","暂估金额":7442.34,"开票时间":null,"开票金额":null,"剩余未开票":7442.34,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":7442.34,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"mintegral","业务线":"海外工具iap","暂估金额":24.99,"开票时间":null,"开票金额":null,"剩余未开票":24.99,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":24.99,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"mintegral","业务线":"海外iaa-25","暂估金额":833791.77,"开票时间":null,"开票金额":null,"剩余未开票":833791.77,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":833791.77,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"moloco","业务线":"海外工具iap","暂估金额":0.28,"开票时间":null,"开票金额":null,"剩余未开票":0.28,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.28,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"moloco","业务线":"海外iaa-25","暂估金额":147821.87,"开票时间":null,"开票金额":null,"剩余未开票":147821.87,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":147821.87,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"TIKTOK PTE. LTD.","业务线":"海外工具iap","暂估金额":12.15,"开票时间":null,"开票金额":null,"剩余未开票":12.15,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":12.15,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"TIKTOK PTE. LTD.","业务线":"海外iaa-25","暂估金额":5293811.35,"开票时间":null,"开票金额":null,"剩余未开票":5293811.35,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":5293811.35,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"topon adx-hafo","业务线":"海外iaa-25","暂估金额":4324.14,"开票时间":null,"开票金额":null,"剩余未开票":4324.14,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":4324.14,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"unity","业务线":"海外游戏iaap","暂估金额":39301.8,"开票时间":null,"开票金额":null,"剩余未开票":39301.8,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":39301.8,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"unity","业务线":"海外iaa-25","暂估金额":322159.49,"开票时间":null,"开票金额":null,"剩余未开票":322159.49,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":322159.49,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"vungle","业务线":"海外工具iap","暂估金额":0.07,"开票时间":null,"开票金额":null,"剩余未开票":0.07,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.07,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"金刚","归属":"合作公司","客户":"vungle","业务线":"海外iaa-25","暂估金额":664214.59,"开票时间":null,"开票金额":null,"剩余未开票":664214.59,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":664214.59,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"乐悠","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":2018.42,"开票时间":null,"开票金额":null,"剩余未开票":2018.42,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2018.42,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"乐悠","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":1367807.29,"开票时间":null,"开票金额":null,"剩余未开票":1367807.29,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1367807.29,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"乐悠","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":698973.58,"开票时间":null,"开票金额":null,"剩余未开票":698973.58,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":698973.58,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"乐悠","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":210612.96,"开票时间":null,"开票金额":null,"剩余未开票":210612.96,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":210612.96,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"Apple Inc","业务线":"工具iap","暂估金额":2424519.23,"开票时间":null,"开票金额":null,"剩余未开票":2424519.23,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2424519.23,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"Apple Inc","业务线":"海外工具iap","暂估金额":907836.14,"开票时间":null,"开票金额":null,"剩余未开票":907836.14,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":907836.14,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"工具iaa","暂估金额":3.97,"开票时间":null,"开票金额":null,"剩余未开票":3.97,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3.97,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"工具iap","暂估金额":0.37,"开票时间":null,"开票金额":null,"剩余未开票":0.37,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.37,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":0.04,"开票时间":null,"开票金额":null,"剩余未开票":0.04,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.04,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"湖北巨量引擎科技有限公司","业务线":"工具iaa","暂估金额":383.17,"开票时间":null,"开票金额":null,"剩余未开票":383.17,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":383.17,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"湖北巨量引擎科技有限公司","业务线":"工具iap","暂估金额":22.45,"开票时间":null,"开票金额":null,"剩余未开票":22.45,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":22.45,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":90139.24,"开票时间":null,"开票金额":null,"剩余未开票":90139.24,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":90139.24,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"工具iaa","暂估金额":218.76,"开票时间":null,"开票金额":null,"剩余未开票":218.76,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":218.76,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"工具iap","暂估金额":12.05,"开票时间":null,"开票金额":null,"剩余未开票":12.05,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":12.05,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"全支付","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":1100121.14,"开票时间":null,"开票金额":null,"剩余未开票":1100121.14,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1100121.14,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"全支付","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":619660.0,"开票时间":null,"开票金额":null,"剩余未开票":619660.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":619660.0,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"全支付","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaap","暂估金额":6.83,"开票时间":null,"开票金额":null,"剩余未开票":6.83,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":6.83,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"全支付","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":275542.87,"开票时间":"2026-04-01","开票金额":282114.32,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":282114.32,"应收款合计":282114.32,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"全支付","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaap","暂估金额":7.15,"开票时间":null,"开票金额":null,"剩余未开票":7.15,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":7.15,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"全支付","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":81111.51,"开票时间":null,"开票金额":null,"剩余未开票":81111.51,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":81111.51,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"漫城","归属":"集团公司","客户":"百度在线网络技术(北京)有限公司","业务线":"国内iaa-工具","暂估金额":null,"开票时间":"2026-04-01","开票金额":324.02,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":324.02,"应收款合计":324.02,"渠道":"广告-应用","收入性质":"广告"},{"业务日期":"2026-03-01","主体":"三分钟","归属":"集团公司","客户":"百度时代网络技术(北京)有限公司","业务线":"工具iaa","暂估金额":12725.56,"开票时间":"2026-04-01","开票金额":12725.7,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":12725.7,"应收款合计":12725.7,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"游戏iaa","暂估金额":1.13,"开票时间":null,"开票金额":null,"剩余未开票":1.13,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1.13,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"三分钟","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"工具iaa","暂估金额":32.6,"开票时间":null,"开票金额":null,"剩余未开票":32.6,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":32.6,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"三分钟","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":390917.9,"开票时间":null,"开票金额":null,"剩余未开票":390917.9,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":390917.9,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"三分钟","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"游戏iaa","暂估金额":6.56,"开票时间":null,"开票金额":null,"剩余未开票":6.56,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":6.56,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"三分钟","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"工具iaa","暂估金额":122774.28,"开票时间":null,"开票金额":null,"剩余未开票":122774.28,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":122774.28,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"善锋","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":44403.2,"开票时间":null,"开票金额":null,"剩余未开票":44403.2,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":44403.2,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"善锋","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":153126.97,"开票时间":null,"开票金额":null,"剩余未开票":153126.97,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":153126.97,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"神兽","归属":"集团公司","客户":"北京瓦力网络科技有限公司","业务线":"游戏iaap","暂估金额":168.63,"开票时间":null,"开票金额":null,"剩余未开票":168.63,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":168.63,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"神兽","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":662160.06,"开票时间":"2026-04-01","开票金额":662245.75,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":662245.75,"应收款合计":662245.75,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"神兽","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":386215.31,"开票时间":null,"开票金额":null,"剩余未开票":386215.31,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":386215.31,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"神兽","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":880281.2,"开票时间":null,"开票金额":null,"剩余未开票":880281.2,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":880281.2,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"神兽","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaa","暂估金额":869453.85,"开票时间":null,"开票金额":null,"剩余未开票":869453.85,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":869453.85,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"神兽","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":532043.95,"开票时间":"2026-04-01","开票金额":544181.33,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":544181.33,"应收款合计":544181.33,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"神兽","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":153389.09,"开票时间":null,"开票金额":null,"剩余未开票":153389.09,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":153389.09,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"北京抖音科技有限公司","业务线":"游戏iaap","暂估金额":207670.5,"开票时间":null,"开票金额":null,"剩余未开票":207670.5,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":207670.5,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"北京龙威互动科技有限公司","业务线":"游戏iaa","暂估金额":5629.74,"开票时间":null,"开票金额":null,"剩余未开票":5629.74,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":5629.74,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"成都巨量引擎信息技术有限公司","业务线":"游戏iaa","暂估金额":40176.03,"开票时间":null,"开票金额":null,"剩余未开票":40176.03,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":40176.03,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"成都巨量引擎信息技术有限公司","业务线":"游戏iaap","暂估金额":211583.13,"开票时间":null,"开票金额":null,"剩余未开票":211583.13,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":211583.13,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"成都聚沙成塔科技有限公司","业务线":"游戏iaap","暂估金额":443027.7,"开票时间":null,"开票金额":null,"剩余未开票":443027.7,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":443027.7,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":2307.99,"开票时间":"2026-04-01","开票金额":2319.43,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":2319.43,"应收款合计":2319.43,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":3312.31,"开票时间":null,"开票金额":null,"剩余未开票":3312.31,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3312.31,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":8943.72,"开票时间":null,"开票金额":null,"剩余未开票":8943.72,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":8943.72,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaap","暂估金额":11.1,"开票时间":null,"开票金额":null,"剩余未开票":11.1,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":11.1,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"厦门今日头条信息技术有限公司","业务线":"游戏iaa","暂估金额":3674.0,"开票时间":null,"开票金额":null,"剩余未开票":3674.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3674.0,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"深圳市腾讯计算机系统有限公司","业务线":"游戏iaap","暂估金额":7271897.0,"开票时间":null,"开票金额":null,"剩余未开票":7271897.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":7271897.0,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":10.92,"开票时间":null,"开票金额":null,"剩余未开票":10.92,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":10.92,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"游戏iaa","暂估金额":84462.43,"开票时间":null,"开票金额":null,"剩余未开票":84462.43,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":84462.43,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"游戏iaap","暂估金额":1213708.54,"开票时间":null,"开票金额":null,"剩余未开票":1213708.54,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1213708.54,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"海外游戏iaap","暂估金额":2578.28,"开票时间":null,"开票金额":null,"剩余未开票":2578.28,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2578.28,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"唯变","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":24.8,"开票时间":null,"开票金额":null,"剩余未开票":24.8,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":24.8,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"唯变","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":1013.67,"开票时间":null,"开票金额":null,"剩余未开票":1013.67,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1013.67,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"唯变","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":27.08,"开票时间":null,"开票金额":null,"剩余未开票":27.08,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":27.08,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"唯变","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":52.11,"开票时间":null,"开票金额":null,"剩余未开票":52.11,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":52.11,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"雪道","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"工具iaa","暂估金额":3.07,"开票时间":null,"开票金额":null,"剩余未开票":3.07,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3.07,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"雪道","归属":"集团公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":3.7,"开票时间":null,"开票金额":null,"剩余未开票":3.7,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3.7,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"雪道","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":1170474.49,"开票时间":null,"开票金额":null,"剩余未开票":1170474.49,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1170474.49,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"雪道","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":183.87,"开票时间":null,"开票金额":null,"剩余未开票":183.87,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":183.87,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"雪道","归属":"集团公司","客户":"厦门今日头条信息技术有限公司","业务线":"游戏iaa","暂估金额":196.49,"开票时间":null,"开票金额":null,"剩余未开票":196.49,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":196.49,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"雪道","归属":"集团公司","客户":"厦门今日头条信息技术有限公司","业务线":"游戏iaap","暂估金额":18379.02,"开票时间":null,"开票金额":null,"剩余未开票":18379.02,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":18379.02,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"雪道","归属":"集团公司","客户":"厦门今日头条信息技术有限公司","业务线":"工具iaa","暂估金额":697982.21,"开票时间":null,"开票金额":null,"剩余未开票":697982.21,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":697982.21,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"雪道","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":22.19,"开票时间":null,"开票金额":null,"剩余未开票":22.19,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":22.19,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"雪道","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"工具iaa","暂估金额":46562.4,"开票时间":null,"开票金额":null,"剩余未开票":46562.4,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":46562.4,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"air smart advertising solutions fz","业务线":"海外iaa-25","暂估金额":405417.71,"开票时间":null,"开票金额":null,"剩余未开票":405417.71,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":405417.71,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"Apple Inc","业务线":"游戏iaa","暂估金额":219.24,"开票时间":null,"开票金额":null,"剩余未开票":219.24,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":219.24,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"Apple Inc","业务线":"游戏iaap","暂估金额":17810.9,"开票时间":null,"开票金额":null,"剩余未开票":17810.9,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":17810.9,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"Apple Inc","业务线":"海外游戏iaap","暂估金额":9071.1,"开票时间":null,"开票金额":null,"剩余未开票":9071.1,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":9071.1,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"Huawei services(hong kong)co., limited","业务线":"海外iaa-25","暂估金额":8218.25,"开票时间":null,"开票金额":null,"剩余未开票":8218.25,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":8218.25,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"广东欢太科技有限公司","业务线":"游戏iaap","暂估金额":2.52,"开票时间":null,"开票金额":null,"剩余未开票":2.52,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2.52,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":151346.32,"开票时间":null,"开票金额":null,"剩余未开票":151346.32,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":151346.32,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaap","暂估金额":8.64,"开票时间":null,"开票金额":null,"剩余未开票":8.64,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":8.64,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaap","暂估金额":0.44,"开票时间":null,"开票金额":null,"剩余未开票":0.44,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":0.44,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"愔嫕","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":752.08,"开票时间":"2026-04-01","开票金额":752.08,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":752.08,"应收款合计":752.08,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠闲","归属":"合作公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":852983.68,"开票时间":"2026-04-01","开票金额":853588.94,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":853588.94,"应收款合计":853588.94,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠闲","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":1509.05,"开票时间":null,"开票金额":null,"剩余未开票":1509.05,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1509.05,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠闲","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":516629.59,"开票时间":null,"开票金额":null,"剩余未开票":516629.59,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":516629.59,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠闲","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"游戏iaap","暂估金额":1.16,"开票时间":null,"开票金额":null,"剩余未开票":1.16,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1.16,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠闲","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaa","暂估金额":804318.71,"开票时间":null,"开票金额":null,"剩余未开票":804318.71,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":804318.71,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠闲","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":707618.96,"开票时间":"2026-04-01","开票金额":718227.28,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":718227.28,"应收款合计":718227.28,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠闲","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":215154.26,"开票时间":null,"开票金额":null,"剩余未开票":215154.26,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":215154.26,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠游","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":1543.38,"开票时间":null,"开票金额":null,"剩余未开票":1543.38,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1543.38,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠游","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":906316.73,"开票时间":null,"开票金额":null,"剩余未开票":906316.73,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":906316.73,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠游","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaa","暂估金额":352972.51,"开票时间":null,"开票金额":null,"剩余未开票":352972.51,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":352972.51,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"统掌","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":null,"开票时间":"2026-04-01","开票金额":101.62,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":101.62,"应收款合计":101.62,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠游","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":303603.39,"开票时间":"2026-04-01","开票金额":311910.19,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":311910.19,"应收款合计":311910.19,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"悠游","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":85712.07,"开票时间":null,"开票金额":null,"剩余未开票":85712.07,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":85712.07,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源流","归属":"集团公司","客户":"百度时代网络技术(北京)有限公司","业务线":"工具iaa","暂估金额":2204.79,"开票时间":"2026-04-01","开票金额":2262.23,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":2262.23,"应收款合计":2262.23,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源流","归属":"集团公司","客户":"北京快手广告有限公司","业务线":"工具iaa","暂估金额":2.87,"开票时间":null,"开票金额":null,"剩余未开票":2.87,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2.87,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源流","归属":"集团公司","客户":"北京维渡科技有限公司","业务线":"游戏iaa","暂估金额":657958.1,"开票时间":null,"开票金额":null,"剩余未开票":657958.1,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":657958.1,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源流","归属":"集团公司","客户":"成都睿晟天和传媒科技有限公司","业务线":"游戏iaa","暂估金额":182383.48,"开票时间":null,"开票金额":null,"剩余未开票":182383.48,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":182383.48,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源流","归属":"集团公司","客户":"湖北巨量引擎科技有限公司","业务线":"游戏iaa","暂估金额":587.48,"开票时间":null,"开票金额":null,"剩余未开票":587.48,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":587.48,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源流","归属":"集团公司","客户":"湖北巨量引擎科技有限公司","业务线":"工具iaa","暂估金额":1880942.21,"开票时间":null,"开票金额":null,"剩余未开票":1880942.21,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1880942.21,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源流","归属":"集团公司","客户":"深圳本未传媒有限公司","业务线":"游戏iaa","暂估金额":119589.1,"开票时间":null,"开票金额":null,"剩余未开票":119589.1,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":119589.1,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源流","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"工具iaa","暂估金额":402536.39,"开票时间":null,"开票金额":null,"剩余未开票":402536.39,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":402536.39,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源码","归属":"集团公司","客户":"北京慕远科技有限公司","业务线":"游戏iaap","暂估金额":48.76,"开票时间":null,"开票金额":null,"剩余未开票":48.76,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":48.76,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源码","归属":"集团公司","客户":"北京慕远科技有限公司","业务线":"游戏iaap","暂估金额":3438.24,"开票时间":null,"开票金额":null,"剩余未开票":3438.24,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3438.24,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源码","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":1147494.64,"开票时间":null,"开票金额":null,"剩余未开票":1147494.64,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1147494.64,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源码","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":102.47,"开票时间":null,"开票金额":null,"剩余未开票":102.47,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":102.47,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源码","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"游戏iaa","暂估金额":3577.39,"开票时间":null,"开票金额":null,"剩余未开票":3577.39,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":3577.39,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"源码","归属":"集团公司","客户":"腾讯科技（深圳）有限公司","业务线":"游戏iaap","暂估金额":2357.1,"开票时间":null,"开票金额":null,"剩余未开票":2357.1,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":2357.1,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"跃迁","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":565400.89,"开票时间":null,"开票金额":null,"剩余未开票":565400.89,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":565400.89,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"跃迁","归属":"集团公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":328035.9,"开票时间":null,"开票金额":null,"剩余未开票":328035.9,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":328035.9,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"跃迁","归属":"集团公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaa","暂估金额":98743.86,"开票时间":null,"开票金额":null,"剩余未开票":98743.86,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":98743.86,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"沄晗","归属":"合作公司","客户":"广东欢太科技有限公司","业务线":"游戏iaa","暂估金额":1126627.13,"开票时间":"2026-04-01","开票金额":1127256.78,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":1127256.78,"应收款合计":1127256.78,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"沄晗","归属":"合作公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":78327.15,"开票时间":null,"开票金额":null,"剩余未开票":78327.15,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":78327.15,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"沄晗","归属":"合作公司","客户":"华为软件技术有限公司","业务线":"游戏iaa","暂估金额":1027202.09,"开票时间":null,"开票金额":null,"剩余未开票":1027202.09,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":1027202.09,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"沄晗","归属":"合作公司","客户":"深圳荣耀软件技术有限公司","业务线":"游戏iaa","暂估金额":406586.73,"开票时间":null,"开票金额":null,"剩余未开票":406586.73,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":406586.73,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"沄晗","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":634731.53,"开票时间":null,"开票金额":null,"剩余未开票":634731.53,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":634731.53,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"沄晗","归属":"合作公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":184666.32,"开票时间":null,"开票金额":null,"剩余未开票":184666.32,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":184666.32,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"窄门","归属":"集团公司","客户":"广东天宸网络科技有限公司","业务线":"游戏iaa","暂估金额":97275.46,"开票时间":null,"开票金额":null,"剩余未开票":97275.46,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":97275.46,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"窄门","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":914610.93,"开票时间":"2026-04-01","开票金额":936184.43,"剩余未开票":0.0,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":936184.43,"应收款合计":936184.43,"渠道":null,"收入性质":null},{"业务日期":"2026-03-01","主体":"窄门","归属":"集团公司","客户":"深圳小米信息技术有限公司","业务线":"游戏iaa","暂估金额":279384.87,"开票时间":null,"开票金额":null,"剩余未开票":279384.87,"收款时间":null,"收款-人民币":null,"收款-外币":null,"资金来源":null,"已开票未收款":0.0,"应收款合计":279384.87,"渠道":null,"收入性质":null}];
+const EMBEDDED_DATA2 = [{"客户":"air smart advertising solutions fz","账期":"N+1"},{"客户":"Apple Inc","账期":"N+2"},{"客户":"applovin","账期":"N+1"},{"客户":"bidmachine","账期":"N+3"},{"客户":"bigo","账期":"N+3"},{"客户":"fyber","账期":"N+3"},{"客户":"google asia pacific","账期":"N+1"},{"客户":"GOOGLE PAYMENT CORP.","账期":"N+1"},{"客户":"Huawei services(hong kong)co., limited","账期":"N+2"},{"客户":"inmobi","账期":"N+5"},{"客户":"JOYO TECHNOLOGY PTE.LTD","账期":"N+3"},{"客户":"meta（fb）","账期":"N+1"},{"客户":"mintegral","账期":"N+2"},{"客户":"moloco","账期":"N+3"},{"客户":"TIKTOK PTE. LTD.","账期":"N+1"},{"客户":"topon adx-hafo","账期":"N+3"},{"客户":"unity","账期":"N+3"},{"客户":"VK","账期":"N+3"},{"客户":"vungle","账期":"N+3"},{"客户":"Xiaomi Technologies Singapore Pte. Ltd.","账期":"N+3"},{"客户":"百度时代网络技术(北京)有限公司","账期":"N+1"},{"客户":"百度在线网络技术(北京)有限公司","账期":"N+1"},{"客户":"北京创智汇聚科技股份有限公司","账期":"N+3"},{"客户":"北京抖音科技有限公司","账期":"N+1"},{"客户":"北京快手广告有限公司","账期":"N+1"},{"客户":"北京龙威互动科技有限公司","账期":"N+2"},{"客户":"北京慕远科技有限公司","账期":"N+2"},{"客户":"北京瓦力网络科技有限公司","账期":"N+2"},{"客户":"北京维渡科技有限公司","账期":"N+3"},{"客户":"成都巨量引擎信息技术有限公司","账期":"N+2"},{"客户":"成都聚沙成塔科技有限公司","账期":"N+2"},{"客户":"成都睿晟天和传媒科技有限公司","账期":"N+3"},{"客户":"广东欢太科技有限公司","账期":"N+1"},{"客户":"广东天宸网络科技有限公司","账期":"N+1"},{"客户":"湖北巨量引擎科技有限公司","账期":"N+1"},{"客户":"华为软件技术有限公司","账期":"N+2"},{"客户":"厦门今日头条信息技术有限公司","账期":"N+1"},{"客户":"深圳本未传媒有限公司","账期":"N+3"},{"客户":"深圳荣耀软件技术有限公司","账期":"N+2"},{"客户":"深圳市腾讯计算机系统有限公司","账期":"N+2"},{"客户":"深圳小米信息技术有限公司","账期":"N+1"},{"客户":"腾讯科技（深圳）有限公司","账期":"N+1"}];
+
+// ======== 全局状态 ========
+let rawData = [];
+let paymentTermData = [];
+let filteredData = [];
+let currentPage = 1;
+let PAGE_SIZE = 100;
+const chartsMap = {};
+
+// ======== 初始化 ========
+document.addEventListener('DOMContentLoaded', () => {
+  loadData(EMBEDDED_DATA1, EMBEDDED_DATA2, '内嵌数据');
+});
+
+function loadData(d1, d2, src) {
+  rawData = d1;
+  paymentTermData = d2;
+  filteredData = [...rawData];
+  const dates = rawData.map(r => r['业务日期']).filter(Boolean).sort();
+  document.getElementById('updateTime').textContent = (dates[dates.length-1] || '-') + '（' + src + '）';
+  document.getElementById('dataSource').textContent = '数据来源：应收账款底表.xlsx（' + src + '）';
+  initFilters();
+  renderAll();
+}
+
+function renderAll() {
+  renderKPI();
+  renderForecastChart();
+  renderMonthlyChart();
+  renderBelongChart();
+  renderCustomerChart();
+  renderBizlineChart();
+  renderTypeChart();
+  renderEntityChart();
+  renderPaymentTermChart();
+  renderUninvoicedChart();
+  renderUnpaidChart();
+  autoGenSummary();
+  currentPage = 1;
+  renderTable();
+}
+
+// ======== 工具 ========
+function fmt(n) {
+  if (n == null || isNaN(n)) return '-';
+  return (n / 10000).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+function fmtNum(n) {
+  if (n == null || isNaN(n)) return '-';
+  return n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+function sumField(arr, key) {
+  return arr.reduce((a, b) => a + (b[key] || 0), 0);
+}
+function groupSum(arr, key) {
+  const m = {};
+  arr.forEach(r => {
+    const k = r[key] || '未知';
+    m[k] = (m[k] || 0) + (r['应收款合计'] || 0);
+  });
+  return m;
+}
+function getTermMap() {
+  const m = {};
+  paymentTermData.forEach(r => { if (r['客户']) m[r['客户'].trim().toLowerCase()] = r['账期']; });
+  return m;
+}
+
+// ======== Multi-Select 筛选器功能 ========
+let multiSelectStates = {};
+let multiSelectOptions = {};
+
+// 初始化多选筛选器
+function initMultiSelectFilters() {
+  // 定义筛选字段映射
+  const fields = [
+    { key: 'belong', label: '归属' },
+    { key: 'entity', label: '主体' },
+    { key: 'bizline', label: '业务线' },
+    { key: 'channel', label: '渠道' },
+    { key: 'type', label: '收入性质' }
+  ];
+
+  fields.forEach(field => {
+    // 获取唯一值
+    const values = [...new Set(rawData.map(r => r[field.label]).filter(Boolean))].sort();
+    multiSelectOptions[field.key] = values;
+    multiSelectStates[field.key] = {
+      selected: [],
+      filterText: ''
+    };
+    
+    // 渲染选项
+    renderMultiOptions(field.key);
+    
+    // 初始化选中显示
+    updateSelectedTags(field.key);
+  });
+}
+
+// 渲染多选选项
+function renderMultiOptions(fieldKey) {
+  const optionsEl = document.getElementById(`multi_${fieldKey}_options`);
+  const state = multiSelectStates[fieldKey];
+  const options = multiSelectOptions[fieldKey];
+  
+  if (!optionsEl) return;
+  
+  let html = '';
+  const filterLower = state.filterText.toLowerCase();
+  const filteredOptions = options.filter(opt => 
+    !state.filterText || opt.toLowerCase().includes(filterLower)
+  );
+  
+  if (filteredOptions.length === 0) {
+    html = '<div class="multi-select-option" style="color:#5d8fad;font-style:italic;">无匹配结果</div>';
+  } else {
+    filteredOptions.forEach(opt => {
+      const isSelected = state.selected.includes(opt);
+      html += `<div class="multi-select-option ${isSelected ? 'selected' : ''}" onclick="toggleMultiOption('${fieldKey}', '${opt.replace(/'/g, "\\'")}')">${opt}</div>`;
+    });
+  }
+  
+  optionsEl.innerHTML = html;
+}
+
+// 更新选中标签显示
+function updateSelectedTags(fieldKey) {
+  const tagsEl = document.getElementById(`multi_${fieldKey}_tags`);
+  const state = multiSelectStates[fieldKey];
+  const dropdownEl = document.getElementById(`multi_${fieldKey}_dropdown`);
+  
+  if (tagsEl) {
+    if (state.selected.length === 0) {
+      tagsEl.innerHTML = '';
+      const placeholderEl = dropdownEl?.previousElementSibling.querySelector('.multi-select-placeholder');
+      if (placeholderEl) placeholderEl.textContent = `选择${getFieldLabel(fieldKey)}...`;
+    } else {
+      const tagsHtml = state.selected.map(opt => 
+        `<span class="multi-select-tag">${opt}<span class="remove" onclick="removeMultiOption('${fieldKey}', '${opt.replace(/'/g, "\\'")}', event)">×</span></span>`
+      ).join('');
+      tagsEl.innerHTML = tagsHtml;
+      
+      const placeholderEl = dropdownEl?.previousElementSibling.querySelector('.multi-select-placeholder');
+      if (placeholderEl && state.selected.length === 1) {
+        placeholderEl.textContent = state.selected[0];
+      } else if (placeholderEl) {
+        placeholderEl.textContent = `已选择 ${state.selected.length} 项`;
+      }
+    }
+  }
+}
+
+// 获取字段标签
+function getFieldLabel(fieldKey) {
+  const labels = {
+    belong: '归属',
+    entity: '主体',
+    bizline: '业务线',
+    channel: '渠道',
+    type: '收入性质'
+  };
+  return labels[fieldKey] || fieldKey;
+}
+
+// 切换多选下拉框显示
+function toggleMultiSelect(fieldKey) {
+  const dropdown = document.getElementById(`multi_${fieldKey}_dropdown`);
+  const arrow = dropdown?.previousElementSibling?.querySelector('.multi-select-arrow');
+  
+  if (!dropdown) return;
+  
+  // 关闭其他所有打开的下拉框
+  document.querySelectorAll('.multi-select-dropdown-content.show').forEach(el => {
+    if (el.id !== `multi_${fieldKey}_dropdown`) {
+      el.classList.remove('show');
+      const otherArrow = el.previousElementSibling?.querySelector('.multi-select-arrow');
+      if (otherArrow) otherArrow.classList.remove('open');
+    }
+  });
+  
+  // 切换当前下拉框
+  dropdown.classList.toggle('show');
+  if (arrow) arrow.classList.toggle('open');
+  
+  // 如果打开，聚焦搜索框
+  if (dropdown.classList.contains('show')) {
+    setTimeout(() => {
+      const searchInput = dropdown.querySelector('input');
+      if (searchInput) {
+        searchInput.focus();
+        searchInput.select();
+      }
+    }, 10);
+  }
+}
+
+// 过滤多选选项
+function filterMultiOptions(fieldKey, text) {
+  multiSelectStates[fieldKey].filterText = text;
+  renderMultiOptions(fieldKey);
+}
+
+// 切换多选选项
+function toggleMultiOption(fieldKey, value) {
+  const state = multiSelectStates[fieldKey];
+  const index = state.selected.indexOf(value);
+  
+  if (index === -1) {
+    state.selected.push(value);
+  } else {
+    state.selected.splice(index, 1);
+  }
+  
+  renderMultiOptions(fieldKey);
+  updateSelectedTags(fieldKey);
+  
+  // 应用筛选
+  setTimeout(() => applyFilter(), 50);
+}
+
+// 移除选中的选项
+function removeMultiOption(fieldKey, value, event) {
+  if (event) event.stopPropagation();
+  
+  const state = multiSelectStates[fieldKey];
+  const index = state.selected.indexOf(value);
+  
+  if (index !== -1) {
+    state.selected.splice(index, 1);
+  }
+  
+  renderMultiOptions(fieldKey);
+  updateSelectedTags(fieldKey);
+  
+  // 应用筛选
+  setTimeout(() => applyFilter(), 50);
+}
+
+// 关闭所有多选下拉框
+function closeAllMultiSelects() {
+  document.querySelectorAll('.multi-select-dropdown-content.show').forEach(el => {
+    el.classList.remove('show');
+    const arrow = el.previousElementSibling?.querySelector('.multi-select-arrow');
+    if (arrow) arrow.classList.remove('open');
+  });
+}
+
+// 点击外部关闭下拉框
+document.addEventListener('click', function(event) {
+  if (!event.target.closest('.multi-select-wrapper')) {
+    closeAllMultiSelects();
+  }
+});
+
+// ======== 筛选器初始化 ========
+function initFilters() {
+  // 初始化传统的月份筛选器
+  const months = [...new Set(rawData.map(r => r['业务日期'] ? r['业务日期'].slice(0,7) : null).filter(Boolean))].sort();
+  const mEl = document.getElementById('f_month');
+  mEl.innerHTML = '<option value="">全部</option>' + months.map(m => `<option value="${m}">${m}</option>`).join('');
+  
+  // 初始化多选筛选器
+  initMultiSelectFilters();
+}
+
+function applyFilter() {
+  const g = id => document.getElementById(id).value;
+  filteredData = rawData.filter(r => {
+    // 多选筛选器：归属
+    if (multiSelectStates.belong.selected.length > 0 && !multiSelectStates.belong.selected.includes(r['归属'])) return false;
+    // 多选筛选器：主体
+    if (multiSelectStates.entity.selected.length > 0 && !multiSelectStates.entity.selected.includes(r['主体'])) return false;
+    // 多选筛选器：业务线
+    if (multiSelectStates.bizline.selected.length > 0 && !multiSelectStates.bizline.selected.includes(r['业务线'])) return false;
+    // 多选筛选器：渠道
+    if (multiSelectStates.channel.selected.length > 0 && !multiSelectStates.channel.selected.includes(r['渠道'])) return false;
+    // 多选筛选器：收入性质
+    if (multiSelectStates.type.selected.length > 0 && !multiSelectStates.type.selected.includes(r['收入性质'])) return false;
+    // 月份筛选器（保持传统单选）
+    if (g('f_month') && (!r['业务日期'] || !r['业务日期'].startsWith(g('f_month')))) return false;
+    return true;
+  });
+  currentPage = 1;
+  renderAll();
+}
+
+function resetFilter() {
+  // 重置月份筛选器
+  document.getElementById('f_month').value = '';
+  
+  // 重置所有多选筛选器
+  const fields = ['belong', 'entity', 'bizline', 'channel', 'type'];
+  fields.forEach(fieldKey => {
+    multiSelectStates[fieldKey].selected = [];
+    multiSelectStates[fieldKey].filterText = '';
+    renderMultiOptions(fieldKey);
+    updateSelectedTags(fieldKey);
+  });
+  
+  filteredData = [...rawData];
+  currentPage = 1;
+  renderAll();
+}
+
+// ======== KPI ========
+function renderKPI() {
+  const total = sumField(filteredData, '应收款合计');
+  const uninv = sumField(filteredData, '剩余未开票');
+  const invUnpaid = sumField(filteredData, '已开票未收款');
+  const paid = sumField(filteredData, '收款-人民币');
+  const custs = new Set(filteredData.map(r => r['客户']).filter(Boolean)).size;
+  const ents = new Set(filteredData.map(r => r['主体']).filter(Boolean)).size;
+  document.getElementById('kpi_total').textContent = fmt(total);
+  document.getElementById('kpi_total_cnt').textContent = `共 ${filteredData.length} 条记录`;
+  document.getElementById('kpi_uninvoiced').textContent = fmt(uninv);
+  document.getElementById('kpi_uninvoiced_pct').textContent = total ? `占应收款 ${(uninv/total*100).toFixed(1)}%` : '-';
+  document.getElementById('kpi_invoiced_unpaid').textContent = fmt(invUnpaid);
+  document.getElementById('kpi_invoiced_pct').textContent = total ? `占应收款 ${(invUnpaid/total*100).toFixed(1)}%` : '-';
+  document.getElementById('kpi_paid').textContent = fmt(paid);
+  const base = paid + total;
+  document.getElementById('kpi_paid_pct').textContent = base > 0 ? `回款率 ${(paid/base*100).toFixed(1)}%` : '-';
+  document.getElementById('kpi_cust').textContent = custs;
+  document.getElementById('kpi_entity_cnt').textContent = `涉及主体 ${ents} 家`;
+}
+
+// ======== 图表通用配置 ========
+const COLORS = ['#1890ff','#36cfc9','#ffa940','#ff7875','#b37feb','#52c41a','#eb2f96','#fa8c16','#13c2c2','#2f54eb','#722ed1','#a0d911','#f5222d'];
+
+function mkChart(id) {
+  if (chartsMap[id]) { chartsMap[id].dispose(); }
+  chartsMap[id] = echarts.init(document.getElementById(id));
+  return chartsMap[id];
+}
+
+// ======== 月度趋势 ========
+function renderMonthlyChart() {
+  const mm = {}, uninvM = {}, invM = {};
+  filteredData.forEach(r => {
+    const m = r['业务日期'] ? r['业务日期'].slice(0,7) : '未知';
+    mm[m] = (mm[m]||0) + (r['应收款合计']||0);
+    uninvM[m] = (uninvM[m]||0) + (r['剩余未开票']||0);
+    invM[m] = (invM[m]||0) + (r['已开票未收款']||0);
+  });
+  const months = Object.keys(mm).sort();
+  const c = mkChart('chart_monthly');
+  c.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger:'axis', backgroundColor:'#0d2137', borderColor:'#1e4060', textStyle:{color:'#c9e0f0'},
+      formatter: ps => ps[0].name + '<br>' + ps.map(p => `${p.marker}${p.seriesName}: ${(p.value/10000).toFixed(2)}万`).join('<br>') },
+    legend: { data:['应收款合计','剩余未开票','已开票未收款'], textStyle:{color:'#7ea9c9',fontSize:11}, bottom:0, itemWidth:12, itemHeight:8 },
+    grid: { left:10, right:10, top:14, bottom:52, containLabel:true },
+    xAxis: { type:'category', data:months, axisLabel:{color:'#7ea9c9',fontSize:10,rotate:30}, axisLine:{lineStyle:{color:'#1e4060'}}, axisTick:{show:false} },
+    yAxis: { type:'value', axisLabel:{color:'#7ea9c9',fontSize:10,formatter:v=>(v/10000).toFixed(0)+'万'}, splitLine:{lineStyle:{color:'#1a3352',type:'dashed'}} },
+    series: [
+      { name:'应收款合计', type:'bar', data:months.map(m=>mm[m]), barMaxWidth:28,
+         itemStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#40a9ff'},{offset:1,color:'#1890ff'}]),borderRadius:[3,3,0,0]} },
+      { name:'剩余未开票', type:'line', data:months.map(m=>uninvM[m]), smooth:true,
+         lineStyle:{color:'#ff7875',width:2.5}, itemStyle:{color:'#ff7875'}, symbol:'circle', symbolSize:5, z:5 },
+      { name:'已开票未收款', type:'line', data:months.map(m=>invM[m]), smooth:true,
+         lineStyle:{color:'#ffa940',width:2.5}, itemStyle:{color:'#ffa940'}, symbol:'circle', symbolSize:5, z:5 }
+    ]
+  });
+}
+
+// ======== 归属饼图 ========
+function renderBelongChart() {
+  const map = groupSum(filteredData, '归属');
+  const c = mkChart('chart_belong');
+  c.setOption({
+    backgroundColor:'transparent',
+    tooltip:{ trigger:'item', backgroundColor:'#0d2137', borderColor:'#1e4060', textStyle:{color:'#c9e0f0'},
+      formatter:p=>`${p.name}<br>应收款：${(p.value/10000).toFixed(2)}万<br>占比：${p.percent}%` },
+    legend:{ orient:'vertical', right:10, top:'middle', textStyle:{color:'#7ea9c9',fontSize:12}, itemWidth:10, itemHeight:10 },
+    series:[{ type:'pie', radius:['42%','68%'], center:['40%','50%'],
+      data:Object.entries(map).map(([k,v])=>( {name:k,value:v} )),
+      label:{show:true, formatter:'{b}\n{d}%', color:'#c9e0f0', fontSize:11, lineHeight:16},
+      itemStyle:{borderColor:'#0a1628',borderWidth:2},
+      color:['#1890ff','#36cfc9','#ffa940','#ff7875']
+    }]
+  });
+}
+
+// ======== 预计回款跟踪图表 ========
+function renderForecastChart() {
+  const termMap = getTermMap();
+  const forecastByMonth = {};
+  let totalForecast = 0;
+  const termSummary = {};
+  filteredData.forEach(r => {
+    const bizDate = r['业务日期'];
+    const customer = (r['客户'] || '').trim().toLowerCase();
+    const amount = r['应收款合计'] || 0;
+    const term = termMap[customer] || 'N+2';
+    const nMonths = parseInt(term.replace('N+', ''), 10);
+    if (bizDate) {
+      const date = new Date(bizDate);
+      date.setMonth(date.getMonth() + nMonths);
+      const yearMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      forecastByMonth[yearMonth] = (forecastByMonth[yearMonth] || 0) + amount;
+      totalForecast += amount;
+      termSummary[term] = (termSummary[term] || 0) + amount;
+    }
+  });
+  // 渲染图表
+  const sortedMonths = Object.keys(forecastByMonth).sort();
+  const months = sortedMonths;
+  const amounts = months.map(m => forecastByMonth[m] / 10000);
+  const c = mkChart('chart_forecast');
+  c.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'axis', backgroundColor: '#0d2137', borderColor: '#1e4060', textStyle: { color: '#c9e0f0' }, formatter: p => `${p[0].name}<br>预计回款：${p[0].value.toFixed(2)}万` },
+    grid: { left: 10, right: 20, top: 15, bottom: 40, containLabel: true },
+    xAxis: { type: 'category', data: months, axisLabel: { color: '#7ea9c9', fontSize: 10, rotate: 30 }, axisLine: { lineStyle: { color: '#1e4060' } }, axisTick: { show: false } },
+    yAxis: { type: 'value', axisLabel: { color: '#7ea9c9', fontSize: 10, formatter: v => v.toFixed(0) + '万' }, splitLine: { lineStyle: { color: '#1a3352', type: 'dashed' } } },
+    series: [{ name: '预计回款', type: 'bar', data: amounts, barMaxWidth: 32, itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#73d13d' }, { offset: 1, color: '#52c41a' }]), borderRadius: [3, 3, 0, 0] }, label: { show: true, position: 'top', color: '#7ea9c9', fontSize: 10, formatter: p => p.value > 0 ? p.value.toFixed(0) : '' } }]
+  });
+}
+
+// ======== Top15客户 ========
+function renderCustomerChart() {
+  const map = groupSum(filteredData, '客户');
+  const sorted = Object.entries(map).sort((a,b)=>b[1]-a[1]).slice(0,15);
+  const names = sorted.map(([k])=>k).reverse();
+  const vals = sorted.map(([,v])=>v/10000).reverse();
+  const c = mkChart('chart_customer');
+  c.setOption({
+    backgroundColor:'transparent',
+    tooltip:{ trigger:'axis', backgroundColor:'#0d2137', borderColor:'#1e4060', textStyle:{color:'#c9e0f0'},
+      formatter:p=>`${p[0].name}<br>应收款：${p[0].value.toFixed(2)}万` },
+    grid:{ left:10, right:70, top:10, bottom:10, containLabel:true },
+    xAxis:{ type:'value', axisLabel:{color:'#7ea9c9',fontSize:10,formatter:v=>v.toFixed(0)+'万'}, splitLine:{lineStyle:{color:'#1a3352',type:'dashed'}} },
+    yAxis:{ type:'category', data:names, axisLabel:{color:'#c9e0f0',fontSize:11,width:120,overflow:'truncate'}, axisLine:{lineStyle:{color:'#1e4060'}} },
+    series:[{ type:'bar', data:vals, barMaxWidth:14,
+      label:{show:true,position:'right',color:'#7ea9c9',fontSize:10,formatter:p=>p.value.toFixed(0)},
+      itemStyle:{color:new echarts.graphic.LinearGradient(1,0,0,0,[{offset:0,color:'#36cfc9'},{offset:1,color:'#1890ff'}]),borderRadius:[0,3,3,0]}
+    }]
+  });
+}
+
+// ======== 业务线饼图 ========
+function renderBizlineChart() {
+  const map = groupSum(filteredData, '业务线');
+  const sorted = Object.entries(map).sort((a,b)=>b[1]-a[1]);
+  const c = mkChart('chart_bizline');
+  c.setOption({
+    backgroundColor:'transparent',
+    tooltip:{ trigger:'item', backgroundColor:'#0d2137', borderColor:'#1e4060', textStyle:{color:'#c9e0f0'},
+      formatter:p=>`${p.name}<br>${(p.value/10000).toFixed(2)}万 (${p.percent}%)` },
+    legend:{ type:'scroll', orient:'vertical', right:5, top:'middle', textStyle:{color:'#7ea9c9',fontSize:10}, itemWidth:10, itemHeight:10, pageTextStyle:{color:'#7ea9c9'} },
+    series:[{ type:'pie', radius:['35%','62%'], center:['38%','50%'],
+      data:sorted.map(([k,v])=>( {name:k,value:v} )),
+      label:{show:false}, itemStyle:{borderColor:'#0a1628',borderWidth:2}, color:COLORS
+    }]
+  });
+}
+
+// ======== 收入性质&渠道 ========
+function renderTypeChart() {
+  const tMap = groupSum(filteredData, '收入性质');
+  const cMap = groupSum(filteredData, '渠道');
+  const c = mkChart('chart_type');
+  c.setOption({
+    backgroundColor:'transparent',
+    tooltip:{ trigger:'item', backgroundColor:'#0d2137', borderColor:'#1e4060', textStyle:{color:'#c9e0f0'},
+      formatter:p=>`${p.seriesName} · ${p.name}<br>${(p.value/10000).toFixed(2)}万` },
+    grid:[
+      {left:'5%',right:'53%',top:30,bottom:35,containLabel:true},
+      {left:'52%',right:'2%',top:30,bottom:35,containLabel:true}
+    ],
+    xAxis:[
+      {gridIndex:0,type:'category',data:Object.keys(tMap),axisLabel:{color:'#7ea9c9',fontSize:11},axisLine:{lineStyle:{color:'#1e4060'}},axisTick:{show:false},name:'收入性质',nameTextStyle:{color:'#5d8fad',fontSize:10}},
+      {gridIndex:1,type:'category',data:Object.keys(cMap),axisLabel:{color:'#7ea9c9',fontSize:10,rotate:15},axisLine:{lineStyle:{color:'#1e4060'}},axisTick:{show:false},name:'渠道',nameTextStyle:{color:'#5d8fad',fontSize:10}}
+    ],
+    yAxis:[
+      {gridIndex:0,type:'value',axisLabel:{color:'#7ea9c9',fontSize:9,formatter:v=>(v/10000).toFixed(0)+'万'},splitLine:{lineStyle:{color:'#1a3352',type:'dashed'}}},
+      {gridIndex:1,type:'value',axisLabel:{color:'#7ea9c9',fontSize:9,formatter:v=>(v/10000).toFixed(0)+'万'},splitLine:{lineStyle:{color:'#1a3352',type:'dashed'}}}
+    ],
+    series:[
+      {name:'收入性质',type:'bar',xAxisIndex:0,yAxisIndex:0,barMaxWidth:40,
+        data:Object.entries(tMap).map(([k,v])=>( {name:k,value:v} )),
+        label:{show:true,position:'top',color:'#7ea9c9',fontSize:9,formatter:p=>(p.value/10000).toFixed(1)+'万'},
+        itemStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#40a9ff'},{offset:1,color:'#1890ff'}]),borderRadius:[3,3,0,0]}
+      },
+      {name:'渠道',type:'bar',xAxisIndex:1,yAxisIndex:1,barMaxWidth:28,
+        data:Object.entries(cMap).map(([k,v])=>( {name:k,value:v} )),
+        label:{show:true,position:'top',color:'#7ea9c9',fontSize:9,formatter:p=>(p.value/10000).toFixed(1)+'万'},
+        itemStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#95de64'},{offset:1,color:'#52c41a'}]),borderRadius:[3,3,0,0]}
+      }
+    ]
+  });
+}
+
+// ======== 主体排名 ========
+function renderEntityChart() {
+  const map = groupSum(filteredData, '主体');
+  const sorted = Object.entries(map).sort((a,b)=>b[1]-a[1]);
+  const names = sorted.map(([k])=>k).reverse();
+  const vals = sorted.map(([,v])=>v/10000).reverse();
+  const c = mkChart('chart_entity');
+  c.setOption({
+    backgroundColor:'transparent',
+    tooltip:{ trigger:'axis', backgroundColor:'#0d2137', borderColor:'#1e4060', textStyle:{color:'#c9e0f0'},
+      formatter:p=>`${p[0].name}: ${p[0].value.toFixed(2)}万` },
+    grid:{ left:10, right:70, top:10, bottom:10, containLabel:true },
+    xAxis:{ type:'value', axisLabel:{color:'#7ea9c9',fontSize:10,formatter:v=>v.toFixed(0)+'万'}, splitLine:{lineStyle:{color:'#1a3352',type:'dashed'}} },
+    yAxis:{ type:'category', data:names, axisLabel:{color:'#c9e0f0',fontSize:11}, axisLine:{lineStyle:{color:'#1e4060'}} },
+    series:[{ type:'bar', data:vals, barMaxWidth:14,
+      label:{show:true,position:'right',color:'#7ea9c9',fontSize:10,formatter:p=>p.value.toFixed(0)},
+      itemStyle:{color:new echarts.graphic.LinearGradient(1,0,0,0,[{offset:0,color:'#b37feb'},{offset:1,color:'#722ed1'}]),borderRadius:[0,3,3,0]}
+    }]
+  });
+}
+
+// ======== 账期结构 ========
+function renderPaymentTermChart() {
+  const termMap = getTermMap();
+  const res = {};
+  filteredData.forEach(r => {
+    const key = termMap[(r['客户']||'').trim().toLowerCase()] || '账期未知';
+    res[key] = (res[key]||0) + (r['应收款合计']||0);
+  });
+  const sorted = Object.entries(res).sort((a,b)=>b[1]-a[1]);
+  const c = mkChart('chart_payment_term');
+  c.setOption({
+    backgroundColor:'transparent',
+    tooltip:{ trigger:'item', backgroundColor:'#0d2137', borderColor:'#1e4060', textStyle:{color:'#c9e0f0'},
+      formatter:p=>`账期 ${p.name}<br>应收款：${(p.value/10000).toFixed(2)}万<br>占比：${p.percent}%` },
+    legend:{ orient:'vertical', right:10, top:'middle', textStyle:{color:'#7ea9c9',fontSize:12}, itemWidth:10, itemHeight:10 },
+    series:[{ type:'pie', radius:['42%','68%'], center:['42%','50%'],
+      data:sorted.map(([k,v])=>( {name:k,value:v} )),
+      label:{show:true,formatter:'{b}\n{d}%',color:'#c9e0f0',fontSize:11,lineHeight:16},
+      itemStyle:{borderColor:'#0a1628',borderWidth:2},
+      color:COLORS
+    }]
+  });
+}
+
+// ======== Top15 剩余未开票 ========
+function renderUninvoicedChart() {
+  // 按客户汇总剩余未开票
+  const map = {};
+  filteredData.forEach(r => {
+    const k = r['客户'] || '未知';
+    map[k] = (map[k] || 0) + (r['剩余未开票'] || 0);
+  });
+  const sorted = Object.entries(map).filter(([,v]) => v > 0).sort((a,b) => b[1]-a[1]).slice(0,15);
+  const names = sorted.map(([k]) => k).reverse();
+  const vals  = sorted.map(([,v]) => +(v/10000).toFixed(2)).reverse();
+  const c = mkChart('chart_uninvoiced');
+  c.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger:'axis', backgroundColor:'#0d2137', borderColor:'#1e4060', textStyle:{color:'#c9e0f0'},
+      formatter: p => `${p[0].name}<br>剩余未开票：<span style="color:#ff7875;font-weight:600">${p[0].value.toFixed(2)}万</span>` },
+    grid: { left:10, right:80, top:10, bottom:10, containLabel:true },
+    xAxis: { type:'value', axisLabel:{color:'#7ea9c9',fontSize:10,formatter:v=>v.toFixed(0)+'万'}, splitLine:{lineStyle:{color:'#1a3352',type:'dashed'}} },
+    yAxis: { type:'category', data:names, axisLabel:{color:'#c9e0f0',fontSize:11,width:120,overflow:'truncate'}, axisLine:{lineStyle:{color:'#1e4060'}} },
+    series:[{ type:'bar', data:vals, barMaxWidth:14,
+      label:{show:true, position:'right', color:'#ff7875', fontSize:10, formatter:p=>p.value.toFixed(1)+'万'},
+      itemStyle:{color: new echarts.graphic.LinearGradient(1,0,0,0,[{offset:0,color:'#ff4d4f'},{offset:1,color:'#ff7a45'}]), borderRadius:[0,3,3,0]}
+    }]
+  });
+}
+
+// ======== Top15 已开票未回款 ========
+function renderUnpaidChart() {
+  // 按客户汇总已开票未收款
+  const map = {};
+  filteredData.forEach(r => {
+    const k = r['客户'] || '未知';
+    map[k] = (map[k] || 0) + (r['已开票未收款'] || 0);
+  });
+  const sorted = Object.entries(map).filter(([,v]) => v > 0).sort((a,b) => b[1]-a[1]).slice(0,15);
+  const names = sorted.map(([k]) => k).reverse();
+  const vals  = sorted.map(([,v]) => +(v/10000).toFixed(2)).reverse();
+  const c = mkChart('chart_unpaid');
+  c.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger:'axis', backgroundColor:'#0d2137', borderColor:'#1e4060', textStyle:{color:'#c9e0f0'},
+      formatter: p => `${p[0].name}<br>已开票未收款：<span style="color:#ffa940;font-weight:600">${p[0].value.toFixed(2)}万</span>` },
+    grid: { left:10, right:80, top:10, bottom:10, containLabel:true },
+    xAxis: { type:'value', axisLabel:{color:'#7ea9c9',fontSize:10,formatter:v=>v.toFixed(0)+'万'}, splitLine:{lineStyle:{color:'#1a3352',type:'dashed'}} },
+    yAxis: { type:'category', data:names, axisLabel:{color:'#c9e0f0',fontSize:11,width:120,overflow:'truncate'}, axisLine:{lineStyle:{color:'#1e4060'}} },
+    series:[{ type:'bar', data:vals, barMaxWidth:14,
+      label:{show:true, position:'right', color:'#ffa940', fontSize:10, formatter:p=>p.value.toFixed(1)+'万'},
+      itemStyle:{color: new echarts.graphic.LinearGradient(1,0,0,0,[{offset:0,color:'#fa8c16'},{offset:1,color:'#ffc53d'}]), borderRadius:[0,3,3,0]}
+    }]
+  });
+}
+
+// ======== 分析总结模块 ========
+let summaryEditing = false;
+
+function toggleSummaryEdit() {
+  summaryEditing = !summaryEditing;
+  const body = document.getElementById('summaryBody');
+  const btn  = document.getElementById('summaryEditBtn');
+  const bar  = document.getElementById('summaryFmtBar');
+  body.contentEditable = summaryEditing ? 'true' : 'false';
+  btn.textContent  = summaryEditing ? '💾 完成' : '✏️ 编辑';
+  btn.classList.toggle('active', summaryEditing);
+  bar.classList.toggle('show', summaryEditing);
+  if (summaryEditing) body.focus();
+}
+
+// 给选中文字包裹 span 颜色
+function fmtSummary(type) {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) { alert('请先选中要标色的文字'); return; }
+  const classMap = { red:'hl-red', orange:'hl-orange', green:'hl-green', blue:'hl-blue', yellow:'hl-yellow', bold:'hl-bold', warn:'hl-warn', risk:'hl-risk', good:'hl-good' };
+  const cls = classMap[type];
+  if (!cls) return;
+  const range = sel.getRangeAt(0);
+  const span = document.createElement('span');
+  span.className = cls;
+  try { range.surroundContents(span); } catch(e) {
+    // 跨节点选择时降级处理
+    const frag = range.extractContents();
+    span.appendChild(frag);
+    range.insertNode(span);
+  }
+  sel.removeAllRanges();
+}
+
+function clearSummaryFmt() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed) { alert('请先选中要清除格式的文字'); return; }
+  const range = sel.getRangeAt(0);
+  const frag = range.extractContents();
+  // 递归提取纯文本
+  const text = document.createTextNode(frag.textContent);
+  range.insertNode(text);
+  sel.removeAllRanges();
+}
+
+// 根据当前 filteredData 自动生成分析总结（仅在未手动编辑状态下刷新）
+function autoGenSummary() {
+  if (summaryEditing) return; // 编辑中不覆盖
+  const body = document.getElementById('summaryBody');
+
+  const total       = filteredData.length;
+  if (total === 0) { body.innerHTML = '<p>当前筛选条件下暂无数据。</p>'; return; }
+
+  const totalAR     = sumField(filteredData,'应收款合计');
+  const uninvoiced  = sumField(filteredData,'剩余未开票');
+  const invoicedUnpaid = sumField(filteredData,'已开票未收款');
+  const paid        = sumField(filteredData,'收款-人民币');
+  const totalAR_w   = (totalAR/10000).toFixed(2);
+  const uninv_w     = (uninvoiced/10000).toFixed(2);
+  const unpaid_w    = (invoicedUnpaid/10000).toFixed(2);
+  const paid_w      = (paid/10000).toFixed(2);
+  const uninv_pct   = totalAR > 0 ? (uninvoiced/totalAR*100).toFixed(1) : 0;
+  const unpaid_pct  = totalAR > 0 ? (invoicedUnpaid/totalAR*100).toFixed(1) : 0;
+  const paid_pct    = totalAR > 0 ? (paid/totalAR*100).toFixed(1) : 0;
+
+  // Top3客户应收
+  const custMap = {};
+  filteredData.forEach(r => { const k=r['客户']||'未知'; custMap[k]=(custMap[k]||0)+(r['应收款合计']||0); });
+  const topCust = Object.entries(custMap).sort((a,b)=>b[1]-a[1]).slice(0,3);
+
+  // Top3客户剩余未开票
+  const uninvMap = {};
+  filteredData.forEach(r => { const k=r['客户']||'未知'; uninvMap[k]=(uninvMap[k]||0)+(r['剩余未开票']||0); });
+  const topUninv = Object.entries(uninvMap).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,3);
+
+  // Top3客户已开票未收款
+  const unpaidMap = {};
+  filteredData.forEach(r => { const k=r['客户']||'未知'; unpaidMap[k]=(unpaidMap[k]||0)+(r['已开票未收款']||0); });
+  const topUnpaid = Object.entries(unpaidMap).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,3);
+
+  // 客户数、主体数
+  const custCount   = new Set(filteredData.map(r=>r['客户']).filter(Boolean)).size;
+  const entityCount = new Set(filteredData.map(r=>r['主体']).filter(Boolean)).size;
+
+  // 风险判断
+  const riskUninv  = parseFloat(uninv_pct) > 30;
+  const riskUnpaid = parseFloat(unpaid_pct) > 40;
+  const warnUninv  = parseFloat(uninv_pct) > 15 && !riskUninv;
+
+  const riskHtml = [];
+  if (riskUninv)  riskHtml.push(`剩余未开票占比 <span class="hl-risk">${uninv_pct}%</span>，超过30%警戒线，建议加快开票进度`);
+  if (warnUninv)  riskHtml.push(`剩余未开票占比 <span class="hl-warn">${uninv_pct}%</span>，请关注开票跟进情况`);
+  if (riskUnpaid) riskHtml.push(`已开票未收款占比 <span class="hl-risk">${unpaid_pct}%</span>，超过40%警戒线，建议加强回款催收`);
+  if (!riskUninv && !riskUnpaid && !warnUninv) riskHtml.push(`整体风险可控，各项指标均在合理区间内 <span class="hl-good">✓</span>`);
+
+  const topCustHtml  = topCust.map(([k,v],i)=>`${i+1}. <span class="hl-blue">${k}</span>（${(v/10000).toFixed(2)}万）`).join('　');
+  const topUninvHtml = topUninv.length ? topUninv.map(([k,v],i)=>`${i+1}. <span class="hl-orange">${k}</span>（${(v/10000).toFixed(2)}万）`).join('　') : '—';
+  const topUnpaidHtml= topUnpaid.length ? topUnpaid.map(([k,v],i)=>`${i+1}. <span class="hl-red">${k}</span>（${(v/10000).toFixed(2)}万）`).join('　') : '—';
+
+  body.innerHTML = `
+<p>📌 <span class="hl-bold">整体概况：</span>当前筛选条件共涉及 <span class="hl-blue">${total} 条</span>记录，覆盖 <span class="hl-blue">${custCount} 家</span>客户、<span class="hl-blue">${entityCount} 个</span>主体，应收账款合计 <span class="hl-bold">${totalAR_w} 万元</span>。</p>
+<p>💰 <span class="hl-bold">结构分解：</span>已收款 <span class="hl-green">${paid_w} 万元</span>（回款率 <span class="hl-green">${paid_pct}%</span>）；剩余未开票 <span class="${riskUninv?'hl-risk':warnUninv?'hl-warn':'hl-orange'}">${uninv_w} 万元</span>，占应收款 <span class="${riskUninv?'hl-risk':warnUninv?'hl-warn':'hl-orange'}">${uninv_pct}%</span>；已开票未收款 <span class="${riskUnpaid?'hl-risk':'hl-orange'}">${unpaid_w} 万元</span>，占应收款 <span class="${riskUnpaid?'hl-risk':'hl-orange'}">${unpaid_pct}%</span>。</p>
+<p>🏆 <span class="hl-bold">Top3 客户（应收款）：</span>${topCustHtml}</p>
+<p>📋 <span class="hl-bold">Top3 未开票客户：</span>${topUninvHtml}</p>
+<p>🔔 <span class="hl-bold">Top3 回款待跟进：</span>${topUnpaidHtml}</p>
+<p>⚠️ <span class="hl-bold">风险提示：</span>${riskHtml.join('；')}</p>
+  `.trim();
+}
+
+// ======== 明细表格 ========
+function fmtDateYM(s) {
+  if (!s) return '-';
+  // 支持 "2026-02-01" 或 "2026-02" 格式
+  const m = String(s).match(/^(\d{4})-(\d{1,2})/);
+  if (!m) return s;
+  return `${m[1]}年${parseInt(m[2])}月`;
+}
+
+function renderTable() {
+  const total = filteredData.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const rows = filteredData.slice(start, start + PAGE_SIZE);
+  const termMap = getTermMap();
+  document.getElementById('tableInfo').textContent = `共 ${total} 条（第 ${currentPage}/${totalPages} 页）`;
+  
+  // 计算当前页合计
+  const sumFields = ['暂估金额','开票金额','剩余未开票','收款-人民币','已开票未收款','应收款合计'];
+  const pageSums = {};
+  sumFields.forEach(f => { pageSums[f] = rows.reduce((acc,r) => acc + (r[f]||0), 0); });
+
+  const html = rows.map((r, i) => {
+    const term = termMap[(r['客户']||'').trim().toLowerCase()] || '-';
+    const termClass = term==='-' ? 'badge-gray' : (term==='N+1'?'badge-green':term==='N+2'?'badge-cyan':term==='N+3'?'badge-blue':'badge-orange');
+    return `<tr>
+      <td style="color:#5d8fad">${start+i+1}</td>
+      <td>${fmtDateYM(r['业务日期'])}</td>
+      <td>${r['主体']||'-'}</td>
+      <td><span class="badge ${r['归属']==='集团公司'?'badge-blue':'badge-green'}">${r['归属']||'-'}</span></td>
+      <td style="max-width:130px;overflow:hidden;text-overflow:ellipsis" title="${r['客户']||''}">${r['客户']||'-'}</td>
+      <td style="font-size:11px">${r['业务线']||'-'}</td>
+      <td style="font-size:11px">${r['渠道']||'-'}</td>
+      <td><span class="badge ${r['收入性质']==='广告'?'badge-orange':'badge-purple'}">${r['收入性质']||'-'}</span></td>
+      <td class="num">${r['暂估金额']!=null?fmtNum(r['暂估金额']):'-'}</td>
+      <td>${fmtDateYM(r['开票时间'])}</td>
+      <td class="num">${r['开票金额']!=null?fmtNum(r['开票金额']):'-'}</td>
+      <td class="num ${(r['剩余未开票']||0)>0?'red':''}">${r['剩余未开票']!=null?fmtNum(r['剩余未开票']):'-'}</td>
+      <td>${fmtDateYM(r['收款时间'])}</td>
+      <td class="num green">${r['收款-人民币']!=null?fmtNum(r['收款-人民币']):'-'}</td>
+      <td class="num ${(r['已开票未收款']||0)>0?'red':''}">${r['已开票未收款']!=null?fmtNum(r['已开票未收款']):'-'}</td>
+      <td class="num blue">${r['应收款合计']!=null?fmtNum(r['应收款合计']):'-'}</td>
+      <td><span class="badge ${termClass}">${term}</span></td>
+      <td style="font-size:11px;color:#5d8fad">${r['资金来源']||'-'}</td>
+    </tr>`;
+  }).join('');
+
+  // 合计行（当前页合计 + 全部合计）
+  const allSums = {};
+  sumFields.forEach(f => { allSums[f] = filteredData.reduce((acc,r) => acc + (r[f]||0), 0); });
+  const pageTotal = `<tr class="total-row">
+    <td colspan="8" style="text-align:right;color:#7ea9c9;font-weight:600">本页合计：</td>
+    <td class="num">${fmtNum(pageSums['暂估金额'])}</td>
+    <td></td>
+    <td class="num">${fmtNum(pageSums['开票金额'])}</td>
+    <td class="num">${fmtNum(pageSums['剩余未开票'])}</td>
+    <td></td>
+    <td class="num">${fmtNum(pageSums['收款-人民币'])}</td>
+    <td class="num">${fmtNum(pageSums['已开票未收款'])}</td>
+    <td class="num">${fmtNum(pageSums['应收款合计'])}</td>
+    <td colspan="2"></td>
+  </tr>`;
+  const grandTotal = `<tr class="total-row" style="background:rgba(24,144,255,0.2)">
+    <td colspan="8" style="text-align:right;color:#fff;font-weight:700">全部合计（${total}条）：</td>
+    <td class="num" style="color:#fff">${fmtNum(allSums['暂估金额'])}</td>
+    <td></td>
+    <td class="num" style="color:#fff">${fmtNum(allSums['开票金额'])}</td>
+    <td class="num" style="color:#ff7875">${fmtNum(allSums['剩余未开票'])}</td>
+    <td></td>
+    <td class="num" style="color:#73d13d">${fmtNum(allSums['收款-人民币'])}</td>
+    <td class="num" style="color:#ff7875">${fmtNum(allSums['已开票未收款'])}</td>
+    <td class="num" style="color:#40a9ff">${fmtNum(allSums['应收款合计'])}</td>
+    <td colspan="2"></td>
+  </tr>`;
+
+  document.getElementById('tableBody').innerHTML = html + pageTotal + grandTotal;
+  renderPagination(totalPages);
+}
+
+function renderPagination(totalPages) {
+  const p = currentPage;
+  const pg = document.getElementById('pagination');
+  // 每页条数选择
+  const pageSizeOpts = [100,500,1000,2000,5000];
+  let sizeSelect = `<span style="margin-right:4px;color:#5d8fad">每页</span><select class="page-size-select" onchange="changePageSize(this.value)">`;
+  pageSizeOpts.forEach(n => { sizeSelect += `<option value="${n}" ${PAGE_SIZE===n?'selected':''}>${n}条</option>`; });
+  sizeSelect += `</select><span style="margin:0 8px;color:#3a5a72">|</span>`;
+  let s = sizeSelect + `<span style="margin-right:4px">共${filteredData.length}条</span>`;
+  s += `<button class="page-btn" onclick="goPage(1)" ${p===1?'disabled':''}>«</button>`;
+  s += `<button class="page-btn" onclick="goPage(${p-1})" ${p<=1?'disabled':''}>‹</button>`;
+  const st = Math.max(1,p-2), en = Math.min(totalPages,p+2);
+  for (let i=st;i<=en;i++) s += `<button class="page-btn ${i===p?'active':''}" onclick="goPage(${i})">${i}</button>`;
+  s += `<button class="page-btn" onclick="goPage(${p+1})" ${p>=totalPages?'disabled':''}>›</button>`;
+  s += `<button class="page-btn" onclick="goPage(${totalPages})" ${p===totalPages?'disabled':''}>»</button>`;
+  pg.innerHTML = s;
+}
+
+function changePageSize(val) {
+  PAGE_SIZE = parseInt(val);
+  currentPage = 1;
+  renderTable();
+}
+
+function goPage(n) {
+  currentPage = Math.max(1, Math.min(n, Math.ceil(filteredData.length/PAGE_SIZE)));
+  renderTable();
+  document.querySelector('.table-card').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+// ======== 数据导出 ========
+function exportToXlsx() {
+  if (!filteredData || filteredData.length === 0) { alert('暂无数据可导出'); return; }
+  const termMap = getTermMap();
+  const headers = ['序号','业务日期','主体','归属','客户','业务线','渠道','收入性质',
+    '暂估金额','开票时间','开票金额','剩余未开票','收款时间','收款(人民币)',
+    '已开票未收款','应收款合计','账期','资金来源'];
+  const rows = filteredData.map((r, i) => [
+    i + 1,
+    fmtDateYM(r['业务日期']),
+    r['主体']||'',
+    r['归属']||'',
+    r['客户']||'',
+    r['业务线']||'',
+    r['渠道']||'',
+    r['收入性质']||'',
+    r['暂估金额']!=null ? r['暂估金额'] : '',
+    fmtDateYM(r['开票时间']),
+    r['开票金额']!=null ? r['开票金额'] : '',
+    r['剩余未开票']!=null ? r['剩余未开票'] : '',
+    fmtDateYM(r['收款时间']),
+    r['收款-人民币']!=null ? r['收款-人民币'] : '',
+    r['已开票未收款']!=null ? r['已开票未收款'] : '',
+    r['应收款合计']!=null ? r['应收款合计'] : '',
+    termMap[(r['客户']||'').trim().toLowerCase()] || '',
+    r['资金来源']||''
+  ]);
+
+  // 添加合计行
+  const sumIdx = [8,10,11,13,14,15]; // 金额列的下标（0-based）
+  const sumRow = new Array(headers.length).fill('');
+  sumRow[0] = '合计';
+  sumIdx.forEach(idx => {
+    sumRow[idx] = filteredData.reduce((acc, r) => {
+      const fieldMap = {8:'暂估金额',10:'开票金额',11:'剩余未开票',13:'收款-人民币',14:'已开票未收款',15:'应收款合计'};
+      return acc + (r[fieldMap[idx]]||0);
+    }, 0);
+  });
+  rows.push(sumRow);
+
+  const wsData = [headers, ...rows];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  // 设置列宽
+  ws['!cols'] = [6,12,12,8,20,14,10,8,12,12,12,12,12,12,12,12,6,10].map(w=>({wch:w}));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '应收账款明细');
+  const now = new Date();
+  const ts = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+  XLSX.writeFile(wb, `应收账款明细_${ts}.xlsx`);
+}
+
+// ======== 上传功能 ========
+function showUploadModal() { document.getElementById('uploadModal').classList.add('show'); }
+function hideUploadModal() {
+  document.getElementById('uploadModal').classList.remove('show');
+  document.getElementById('uploadLoading').style.display = 'none';
+  document.getElementById('dropZone').style.display = 'block';
+}
+function handleDragOver(e) { e.preventDefault(); document.getElementById('dropZone').classList.add('drag-over'); }
+function handleDragLeave() { document.getElementById('dropZone').classList.remove('drag-over'); }
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropZone').classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) processFile(f);
+}
+function handleFileUpload(e) {
+  const f = e.target.files[0];
+  if (f) processFile(f);
+  e.target.value = '';
+}
+
+function processFile(file) {
+  if (!file.name.match(/\.xlsx?$/i)) { alert('请上传 .xlsx 或 .xls 格式文件'); return; }
+  document.getElementById('dropZone').style.display = 'none';
+  document.getElementById('uploadLoading').style.display = 'block';
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      parseXlsx(e.target.result, file.name);
+    } catch(err) {
+      alert('解析失败：' + err.message + '\n请检查文件格式是否符合要求。');
+      document.getElementById('dropZone').style.display = 'block';
+      document.getElementById('uploadLoading').style.display = 'none';
+    }
+  };
+  reader.readAsArrayBuffer(e.target.result ? e.target : file);
+}
+
+function processFile(file) {
+  if (!file.name.match(/\.xlsx?$/i)) { alert('请上传 .xlsx 或 .xls 格式文件'); return; }
+  document.getElementById('dropZone').style.display = 'none';
+  document.getElementById('uploadLoading').style.display = 'block';
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      parseXlsx(ev.target.result, file.name);
+    } catch(err) {
+      alert('解析失败：' + err.message + '\n请检查文件格式是否符合要求。');
+      document.getElementById('dropZone').style.display = 'block';
+      document.getElementById('uploadLoading').style.display = 'none';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function excelSerialToDate(n) {
+  if (!n || isNaN(n)) return null;
+  const d = new Date(Math.round((n - 25569) * 86400 * 1000));
+  const y = d.getUTCFullYear(), m = String(d.getUTCMonth()+1).padStart(2,'0'), day = String(d.getUTCDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+
+function parseXlsx(buffer, filename) {
+  const wb = XLSX.read(buffer, {type:'array', cellDates:false});
+  
+  // 解析应收底表
+  const sheet1Name = wb.SheetNames.find(n => n.includes('应收底表') || n.includes('应收')) || wb.SheetNames[0];
+  const ws1 = wb.Sheets[sheet1Name];
+  const raw1 = XLSX.utils.sheet_to_json(ws1, {defval:null});
+  
+  // 解析客户账期
+  const sheet2Name = wb.SheetNames.find(n => n.includes('账期') || n.includes('客户')) || wb.SheetNames[1];
+  const ws2 = wb.Sheets[sheet2Name];
+  const raw2 = XLSX.utils.sheet_to_json(ws2, {defval:null});
+  
+  const dateFields = ['业务日期','开票时间','收款时间'];
+  const numFields = ['暂估金额','开票金额','剩余未开票','收款-人民币','收款-外币','已开票未收款','应收款合计'];
+  
+  const data1 = raw1.map(r => {
+    const row = {};
+    for (const k in r) {
+      const v = r[k];
+      if (dateFields.includes(k)) {
+        if (v == null || v === '') row[k] = null;
+        else if (typeof v === 'number') row[k] = excelSerialToDate(v);
+        else row[k] = String(v).slice(0,10);
+      } else if (numFields.includes(k)) {
+        row[k] = (v == null || v === '') ? null : (isNaN(+v) ? null : Math.round(+v*100)/100);
+      } else {
+        row[k] = (v == null || v === '') ? null : String(v).trim();
+      }
+    }
+    return row;
+  });
+  
+  const data2 = raw2.map(r => ({
+    客户: r['客户'] ? String(r['客户']).trim() : null,
+    账期: r['账期'] ? String(r['账期']).trim() : null
+  })).filter(r => r['客户']);
+  
+  // 加载新数据
+  setTimeout(() => {
+    loadData(data1, data2, filename);
+    hideUploadModal();
+    initFilters();
+  }, 300);
+}
+
+// ======== 响应式 ========
+window.addEventListener('resize', () => Object.values(chartsMap).forEach(c => c && c.resize()));
+</script>
+</body>
+</html>
